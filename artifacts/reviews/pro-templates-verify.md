@@ -89,4 +89,4 @@ local pre-check only (workflow exists, not run)
 
 ## Result
 
-Safe to claim: v2 templates, lint, gate integration, reviewer agents with rubrics, skills and docs are implemented, tested (67 hook + 23 lint + 2 structure tests, migrate, setup, shellcheck, check-kit) and observed working live. Amendment A2 (the `[opt]` marker; accept bound to the finding) awaits tuanhm's approval. Not yet safe to claim: committed, CI green, released.
+Safe to claim: v2 templates, lint, gate integration, reviewer agents with rubrics, skills and docs are implemented, tested (67 hook + 23 lint + 2 structure tests, migrate, setup, shellcheck, check-kit) and observed working live. Amendment A2 (the `[opt]` marker; accept bound to the finding) approved by tuanhm. Not yet safe to claim: committed, CI green, released.

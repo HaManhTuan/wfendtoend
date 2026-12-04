@@ -1,6 +1,6 @@
 {
   "name": "wf",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "End-to-end delivery workflow for Claude Code: grill before code, SPEC, plan, tickets, TDD, dual review, verify, ship, release. Gates enforced by hooks.",
   "author": { "name": "HaManhTuan" },
   "homepage": "https://github.com/HaManhTuan/wfendtoend",

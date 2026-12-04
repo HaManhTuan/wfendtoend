@@ -96,3 +96,9 @@ The status table is updated in place (one row per phase). **Entries are append-o
 - **Entry command:** _(implicit — user said “các điều còn mở cần sửa lại hết cho tôi. Tôi muốn hoàn hảo nhất”, after asking why the branch was pushed with open items)_
 - **Skill:** `implement` → `tdd` → `verify`
 - **Outcome:** structure checks extracted + tested (11 seeded defects); accept bound to a finding fingerprint (tests first, live E2E ok); README update instructions verified against the docs; CI runs on every push; Amendment A2 written (pending approval). Committed locally only — no push, tag untouched, waiting for the user.
+
+### 2026-12-05T13:00:00+07:00 — release 2.0.1 via PR
+
+- **Entry command:** _(implicit — user said “duyệt a. 2,3 làm như nào hợp lý là được”)_
+- **Skill:** `release`
+- **Outcome:** Amendment A2 approved. Version 2.0.1; `v2.0.0` tag kept (superseded, never on `main`). Branch pushed, PR to `main` opened; `v2.0.1` to be tagged on the merge commit.

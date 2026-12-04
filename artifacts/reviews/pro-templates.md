@@ -60,9 +60,9 @@ Three independent reviewers in parallel: Standards (code), Spec (both slugs), fr
 | `/wf:feature`, `/wf:bug` created `artifacts/` without setup | should | fixed — stop and ask for `/wf:setup` |
 | triage sent small items to implement without a SPEC; migrate edited harness through the gate and "ran" an entry skill | should | fixed |
 | risk-assess separate risks file / missing column; ask suggested primitives as slashes; Done-when wording in v2 places; status handoff heading; implement checkbox; README "9 mục", release wording; example research lacked profile rationale | nit | fixed |
-| `[opt]` marker is not in FR1's list of markers | nit | round 3: Amendment A2(a) written, pending tuanhm |
+| `[opt]` marker is not in FR1's list of markers | nit | round 3: fixed — Amendment A2(a) approved by tuanhm |
 | check-kit rubric-id check proven only by a manual break | nit | round 3: fixed — structure checks moved to `scripts/check_structure.py`; `tests/kit` seeds 11 defects (unknown rubric id, agent without rubric, entry loaded as phase, bare entry name, unknown slash, bare template path, missing plugin path, name ≠ dir, router size, Cursor leftover, drifted phrase) |
-| accept matched by slug + R-id only | nit | round 3: fixed — acceptance bound to a fingerprint of the finding's Rule + Finding text, taken when the user types it; reused id, reworded finding, other task, or accept before the finding exists → does not count (4 tests); Amendment A2(b) pending tuanhm |
+| accept matched by slug + R-id only | nit | round 3: fixed — acceptance bound to a fingerprint of the finding's Rule + Finding text, taken when the user types it; reused id, reworded finding, other task, or accept before the finding exists → does not count (4 tests); Amendment A2(b) approved by tuanhm |
 | `/reload-plugins` in README not re-verified against the current CLI | nit | round 3: verified in code.claude.com/docs/en/plugins/install.md; README adds `claude plugin update wf@wfendtoend` and the auto-update default |
 
 ## Round 3 — 2026-12-05
