@@ -90,3 +90,9 @@ The status table is updated in place (one row per phase). **Entries are append-o
 - **Skill:** `release`
 - **Outcome:** Release file written (status ready). Branch pushed and tag v2.0.0 created; users receive it after the merge to `main`.
 - **Artifacts:** `artifacts/reviews/pro-templates-release.md`
+
+### 2026-12-05T12:00:00+07:00 — fix all open items (round 3)
+
+- **Entry command:** _(implicit — user said “các điều còn mở cần sửa lại hết cho tôi. Tôi muốn hoàn hảo nhất”, after asking why the branch was pushed with open items)_
+- **Skill:** `implement` → `tdd` → `verify`
+- **Outcome:** structure checks extracted + tested (11 seeded defects); accept bound to a finding fingerprint (tests first, live E2E ok); README update instructions verified against the docs; CI runs on every push; Amendment A2 written (pending approval). Committed locally only — no push, tag untouched, waiting for the user.

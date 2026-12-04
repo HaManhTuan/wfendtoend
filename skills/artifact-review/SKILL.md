@@ -50,7 +50,7 @@ Write or update `artifacts/reviews/<slug>-spec-review.md` from `${CLAUDE_PLUGIN_
 
 - **blocker / major with a fix that the user's answers already decide:** fix the artifact, set the finding to `fixed`.
 - **A question only the user can answer:** ask it with `wf:grilling` (AskUserQuestion), record the answer in the research **Q&A log**, update the artifact, set the finding to `fixed` and the answer's Q-id in the questions table.
-- **A blocker the user wants to keep as is:** the user types `accept finding: R<n> <reason>`. The hook logs it; then set `accepted` and copy the exact text under **Accepted findings**. Never set `accepted` yourself — the gate checks the log.
+- **A blocker the user wants to keep as is:** write the finding to the review file first, then the user types `accept finding: R<n> <reason>`. The hook binds that acceptance to the finding's Rule + Finding text; set `accepted` and copy the exact user text under **Accepted findings**. Do not reword an accepted finding afterwards, and never reuse its id. Never set `accepted` yourself — the gate checks the log.
 - **minor:** fix if cheap, else leave `open` (minor never blocks).
 - If you changed an artifact because of a blocker, run that kind's reviewer once more (same message rules) to confirm the fix. Do not loop more than once; report what remains.
 

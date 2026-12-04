@@ -40,7 +40,7 @@ claude plugin marketplace add HaManhTuan/wfendtoend
 claude plugin install wf@wfendtoend --scope project
 ```
 
-Cập nhật: `/plugin` → Installed → **Update now** (marketplace bên thứ ba mặc định không tự update), rồi `/reload-plugins`.
+Cập nhật: `/plugin` → Installed → **Update now** (hoặc `claude plugin update wf@wfendtoend` từ shell), rồi `/reload-plugins` để phiên đang mở nhận bản mới. Marketplace bên thứ ba mặc định **không** tự update; bật trong `/plugin` → Marketplaces nếu muốn.
 
 ### Cho cả team
 

@@ -132,13 +132,14 @@ class State:
     def spec_approved(self, slug):
         return bool(re.search(r"\*\*Status:\*\*\s*`?approved", read(self.art / "specs" / f"{slug}.md"), re.IGNORECASE))
 
-    def accepted(self, slug, finding):
+    def accepted(self, slug, finding, fingerprint):
         for line in read(self.art / ".wf" / "waivers.log").splitlines():
             try:
                 row = json.loads(line)
             except ValueError:
                 continue
-            if row.get("kind") == "accept" and row.get("slug") == slug and row.get("finding") == finding:
+            if (row.get("kind") == "accept" and row.get("slug") == slug and row.get("finding") == finding
+                    and fingerprint and row.get("fingerprint") == fingerprint):
                 return True
         return False
 
@@ -164,6 +165,19 @@ def table_rows(lint, body):
         return []
     head, rows = found[0]
     return [{h: lint.clean(c) for h, c in zip(head, cells)} for _, cells in rows]
+
+
+def finding_fingerprint(row):
+    """Binds an acceptance to one finding: its rule and text. A reused R-id is a different finding."""
+    import hashlib
+
+    text = re.sub(r"\s+", " ", f"{row.get('rule', '')}|{row.get('finding', '')}").strip().casefold()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def review_findings(lint, st, slug):
+    review = read(st.art / "reviews" / f"{slug}-spec-review.md")
+    return review, (table_rows(lint, section(review, "Findings")) if review else [])
 
 
 def v2_problems(st, slug, spec_text):
@@ -209,7 +223,7 @@ def v2_problems(st, slug, spec_text):
                 rid, sev, status = r.get("id", ""), r.get("severity", "").strip("*_ ").lower(), r.get("status", "").strip("*_ ").lower()
                 if sev in ("major", "minor") or status == "fixed":  # any other severity counts as a blocker
                     continue
-                if status == "accepted" and st.accepted(slug, rid):
+                if status == "accepted" and st.accepted(slug, rid, finding_fingerprint(r)):
                     continue
                 why = "is marked accepted, but the user never typed" if status == "accepted" else "is open; fix it, or the user types"
                 probs.append(f"- blocker {rid} ({r.get('rule', '')}: {r.get('finding', '')[:80]}) {why} `accept finding: {rid} <reason>`")
@@ -298,18 +312,28 @@ def prompt(payload, st):
         if not why or is_placeholder(why) or "<" in why:
             continue
         slug = slug or st.slug()
-        full = f"accept finding: {m.group(1).upper()} {why}"
-        row = {"time": _now(), "session_id": payload.get("session_id"), "kind": "accept", "finding": m.group(1).upper(), "slug": slug, "text": full}
+        rid = m.group(1).upper()
+        _, found = review_findings(load_lint(), st, slug) if slug else ("", [])
+        match = next((r for r in found if r.get("id", "").upper() == rid), None)
+        full = f"accept finding: {rid} {why}"
+        row = {"time": _now(), "session_id": payload.get("session_id"), "kind": "accept", "finding": rid, "slug": slug,
+               "fingerprint": finding_fingerprint(match) if match else None, "text": full}
         st.log_waiver(row)
         rows.append(row)
     if not rows:
         return
     notes = []
     for r in rows:
-        if r["kind"] == "accept":
+        if r["kind"] == "accept" and not r["fingerprint"]:
+            notes.append(
+                f"The user typed `{r['text']}`, but {r['finding']} was not found in artifacts/reviews/{r['slug']}-spec-review.md, "
+                "so the acceptance does not count. Record the finding first, then ask the user to type it again."
+            )
+        elif r["kind"] == "accept":
             notes.append(
                 f"The user typed `{r['text']}` for task `{r['slug']}`. In artifacts/reviews/{r['slug']}-spec-review.md set "
-                f"{r['finding']} to `accepted` and add a row under `## Accepted findings` with this exact user text."
+                f"{r['finding']} to `accepted` and add a row under `## Accepted findings` with this exact user text. "
+                "Do not reword that finding's Rule or Finding text afterwards: the acceptance is bound to them."
             )
         elif r["kind"] == "gate":
             notes.append(f"The user typed `{r['text']}`. The edit gate is open for this session; record the reason in the run log.")

@@ -10,8 +10,8 @@
 
 | Command | Exit | Excerpt |
 |---------|------|---------|
-| `bash scripts/check-kit.sh` | 0 | `ok claude plugin validate .` · `ok structure: 46 skills (16 entry), 5 agents, …` · `ok hook tests (Ran 63 tests)` · `ok lint tests (Ran 23 tests)` · `ok templates match the lint section table` · `ok worked example lint-clean` · `ok migrate test` · `ok setup test` · `check-kit: ok` |
-| `python3 -m unittest discover -s tests/hooks` | 0 | 63 tests OK (red first: 9 failures + 2 errors before the v2 gate; 2 more red before the review fixes) |
+| `bash scripts/check-kit.sh` | 0 | `ok claude plugin validate .` · `ok structure: 46 skills (16 entry), 5 agents, …` · `ok hook tests (Ran 67 tests)` · `ok check_structure tests (Ran 2 tests)` · `ok lint tests (Ran 23 tests)` · `ok templates match the lint section table` · `ok worked example lint-clean` · `ok migrate test` · `ok setup test` · `check-kit: ok` |
+| `python3 -m unittest discover -s tests/hooks` | 0 | 67 tests OK (red first: 9 failures + 2 errors before the v2 gate; 2 more red before the review fixes) |
 | `python3 -m unittest discover -s tests/lint` | 0 | 23 tests OK; one mutation of the worked example per lint rule (26 rules) |
 | `python3 scripts/spec_lint.py --check-templates templates` | 0 | — |
 | `python3 scripts/spec_lint.py team-invites --artifacts templates/examples` | 0 | `spec-lint: ok (spec, design, plan, tickets)` |
@@ -30,6 +30,7 @@
 | `/wf:review-spec spec team-invites` on a lint-clean SPEC seeded with an invented Must FR8 (source Q4) and research Q8 dropped | `wf:requirements-reviewer` ran; review file written from the template. **R1 blocker RQ-TRACE** "FR8 … no real source. Its cited source, Q4, says nothing about declining"; **R2 blocker RQ-TRACE** "Q8 was dropped". 3 blockers / 9 major / 6 minor, 9 questions for the user; cost $0.95 |
 | Gate on that review file (spec then set approved, example DESIGN copied) | Spec hash still current (approval excluded), DESIGN reported stale, blockers R1–R3 listed with `accept finding: R<n> <reason>` |
 | Round 2: edit with the new `$(command -v python3 …)` hook command | Denied as before (hooks still fire) |
+| Round 3: review with an open blocker R9; prompt `accept finding: R9 …` then create `src/a.ts` | Hook logged the acceptance with a fingerprint; Claude set R9 `accepted` with the exact user text; file created |
 | Subagent `wf:requirements-reviewer` with `skills: [wf:domain-modeling]` | Reported `# Domain modeling` present in its context at startup (preload works for a `user-invocable: false` skill) |
 
 The seeded run also found 4 real defects in the worked example (revoke reachable only from a Should list, resend vs single token hash, re-invite with another role, downgrade vs seat rule). Fixed in `templates/examples/`, recorded in `templates/examples/reviews/team-invites-spec-review.md`.
@@ -88,4 +89,4 @@ local pre-check only (workflow exists, not run)
 
 ## Result
 
-Safe to claim: v2 templates, lint, gate integration, reviewer agents with rubrics, skills and docs are implemented, tested (63 hook + 23 lint tests, migrate, setup, shellcheck, check-kit) and observed working live. Known limitation: an accepted finding is matched by slug + R-id. Not yet safe to claim: committed, CI green, released.
+Safe to claim: v2 templates, lint, gate integration, reviewer agents with rubrics, skills and docs are implemented, tested (67 hook + 23 lint + 2 structure tests, migrate, setup, shellcheck, check-kit) and observed working live. Amendment A2 (the `[opt]` marker; accept bound to the finding) awaits tuanhm's approval. Not yet safe to claim: committed, CI green, released.

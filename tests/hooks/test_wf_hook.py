@@ -268,11 +268,8 @@ class V2Gate(unittest.TestCase):
             "|----|----------|------|----------|---------|----------|---------------|--------|\n" + findings,
         )
 
-    def accept_log(self, finding, slug=EX):
-        p = self.r.root / "artifacts" / ".wf" / "waivers.log"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        with p.open("a") as f:
-            f.write(json.dumps({"kind": "accept", "finding": finding, "slug": slug, "text": f"accept finding: {finding} ok"}) + "\n")
+    def user_accepts(self, text):
+        return run("prompt", {"hook_event_name": "UserPromptSubmit", "prompt": text}, self.r.root)
 
     def test_clean_reviewed_example_allows(self):
         p = edit(self.r.root, self.src)
@@ -388,10 +385,28 @@ class V2Gate(unittest.TestCase):
 
     def test_user_accepted_blocker_allows(self):
         self.review("| R1 | blocker | RQ-TRACE | specs:10 | dropped Q4 | Q4 | add FR | accepted |\n")
-        self.accept_log("R1", slug="other-task")
-        self.assertTrue(denied(edit(self.r.root, self.src)))
-        self.accept_log("R1")
+        self.user_accepts("accept finding: R1 out of scope this sprint")
         self.assertFalse(denied(edit(self.r.root, self.src)))
+
+    def test_accept_for_another_task_does_not_count(self):
+        self.review("| R1 | blocker | RQ-TRACE | specs:10 | dropped Q4 | Q4 | add FR | accepted |\n")
+        self.r.current("other-task")
+        self.user_accepts("accept finding: R1 out of scope this sprint")
+        self.r.current(EX)
+        self.assertTrue(denied(edit(self.r.root, self.src)))
+
+    def test_accept_does_not_carry_to_a_reused_id(self):
+        self.review("| R1 | blocker | RQ-TRACE | specs:10 | dropped Q4 | Q4 | add FR | accepted |\n")
+        self.user_accepts("accept finding: R1 out of scope this sprint")
+        self.review("| R1 | blocker | RQ-CONS | specs:20 | BR2 contradicts EC5 | BR2 | reword | accepted |\n")
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("accept finding: R1", reason(p))
+
+    def test_accept_before_the_finding_exists_does_not_count(self):
+        self.user_accepts("accept finding: R1 whatever comes")
+        self.review("| R1 | blocker | RQ-TRACE | specs:10 | dropped Q4 | Q4 | add FR | accepted |\n")
+        self.assertTrue(denied(edit(self.r.root, self.src)))
 
     def test_example_review_opens_gate(self):
         """The worked example's review file is current for the worked example SPEC + DESIGN."""
@@ -437,6 +452,16 @@ class AcceptFinding(unittest.TestCase):
         p = self.prompt("accept finding: R3 seat limit check is out of scope for now")
         row = json.loads(self.log.read_text())
         self.assertEqual(("accept", "R3", EX), (row["kind"], row["finding"], row["slug"]))
+        self.assertIsNone(row["fingerprint"])  # no review file yet: nothing to bind to
+        self.assertIn("not found", p.json["hookSpecificOutput"]["additionalContext"])
+
+    def test_accept_of_a_recorded_finding_is_bound(self):
+        self.r.write(f"artifacts/reviews/{EX}-spec-review.md",
+                     "# R\n\n## Findings\n\n| ID | Severity | Rule | Location | Finding | Evidence | Suggested fix | Status |\n"
+                     "|---|---|---|---|---|---|---|---|\n| R3 | blocker | RQ-EDGE | specs:9 | no seat check | Q6 | add AC | open |\n")
+        p = self.prompt("accept finding: R3 seat limit check is out of scope for now")
+        row = json.loads(self.log.read_text())
+        self.assertRegex(row["fingerprint"], r"^[0-9a-f]{16}$")
         self.assertIn("Accepted findings", p.json["hookSpecificOutput"]["additionalContext"])
 
     def test_pasted_or_placeholder_accept_ignored(self):

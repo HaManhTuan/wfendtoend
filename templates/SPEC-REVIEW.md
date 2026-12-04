@@ -25,7 +25,9 @@ Severity (shared scale):
 Rule = a rubric id (RQ-*, DS-*, PL-*) from skills/review-spec/rubrics/. Evidence = a research Q-id,
 an artifact line, or a code path.
 Status: open | fixed | accepted. `accepted` counts for a blocker only after the user typed
-`accept finding: R<n> <reason>` (the hook logs it). The agent never accepts a blocker on its own.
+`accept finding: R<n> <reason>` while that finding was already in this table: the hook binds the
+acceptance to its Rule + Finding text. Rewording either, or reusing the id for another finding, voids it.
+The agent never accepts a blocker on its own.
 -->
 
 ## Reviewed artifacts
