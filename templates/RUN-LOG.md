@@ -7,10 +7,12 @@ The status table is updated in place (one row per phase). **Entries are append-o
 
 ## Status
 
-| Phase | Skill | Cursor command | Status | Notes |
+| Phase | Skill | Entry command | Status | Notes |
 |-------|-------|----------------|--------|-------|
-| discover | `<discover / grill-me / to-spec>` | `</feature or implicit>` | todo / doing / done / waived | `<Q&A or waiver>` |
+| discover | `<discover / grill-me / to-spec>` | `</wf:feature or implicit>` | todo / doing / done / waived | `<Q&A or waiver>` |
 | lock-scope | `lock-scope` | | todo / doing / done / skipped | |
+| design | `write-design` | | todo / doing / done / skipped | `<skipped for lite>` |
+| artifact review | `artifact-review` | `</wf:review-spec or implicit>` | todo / doing / done / skipped | `<round, open blockers; lite: lint only>` |
 | plan | `write-plan` | | todo / doing / done / skipped | |
 | risks | `risk-assess` | | todo / doing / done / skipped | |
 | tickets | `to-tickets` | | todo / doing / done / skipped | |
@@ -18,7 +20,7 @@ The status table is updated in place (one row per phase). **Entries are append-o
 | review | `dual-review` | | todo / doing / done / skipped | |
 | verify | `verify` | | todo / doing / done / skipped | |
 | ship | `ship` | | todo / doing / done / skipped | `<git only>` |
-| release | `release` | `/release` | todo / doing / done / skipped | `<audience, or skipped>` |
+| release | `release` | `/wf:release` | todo / doing / done / skipped | `<audience, or skipped>` |
 | retro | `retro` | | todo / doing / done / skipped | `<success metric moved? yes / no / not measured>` |
 
 ## Entries
@@ -27,7 +29,7 @@ Copy this block. Do not edit old entries.
 
 ### `<YYYY-MM-DDThh:mm:ss+07:00>` — `<phase>`
 
-- **Cursor command:** `/feature` | `/greenfield` | `/bug` | `/release` | `/ask` | `_(implicit — user said “…”)_`
+- **Entry command:** `/wf:feature` | `/wf:greenfield` | `/wf:bug` | `/wf:release` | `/wf:ask` | `_(implicit — user said “…”)_`
 - **Skill:** `<skill name>`
 - **Outcome:** `<what is now true, including waiver text when that is the outcome>`
 - **Artifacts:** `<paths>`
@@ -35,7 +37,7 @@ Copy this block. Do not edit old entries.
 <!-- EXAMPLE — delete before saving
 ### 2026-10-28T10:46:00+07:00 — discover
 
-- **Cursor command:** `/feature`
+- **Entry command:** `/wf:feature`
 - **Skill:** `discover`
 - **Outcome:** Q&A closed. SPEC written, waiting for approval.
 - **Artifacts:** `artifacts/research/shop-mvp.md`, `artifacts/specs/shop-mvp.md`

@@ -1,81 +1,59 @@
 # Tickets: <title>
 
 - **Slug:** `<slug>`
+- **Template:** v2
 - **Plan:** `artifacts/plans/<slug>.md`
 - **SPEC:** `artifacts/specs/<slug>.md`
 
-**Kind**
+<!--
+HOW TO FILL — one block per ticket; tracer bullets (thin end-to-end slices), one focused session each.
+Kind: behavior | migration | contract | observability | chore.
+  migration / contract tickets block the behavior that needs them; a production-critical path gets an
+  observability ticket unless the user waives it.
+Priority mirrors the SPEC FR. Size XS/S/M/L (XL = split it). Covers = SPEC ids. Every FR (except Won't)
+is covered by some ticket; every ticket has at least one test case `TC-T<n>.<m>`, including a negative
+case when it covers a negative AC. Keep the graph, the frontier and **Blocked by** in sync.
+Lint: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only plan,tickets
+Worked example: ${CLAUDE_PLUGIN_ROOT}/templates/examples/tickets/team-invites.md
+-->
 
-| Kind | Use when |
-|------|----------|
-| `behavior` | User-visible or domain behavior changes |
-| `migration` | Schema or data move. Blocks behavior that reads the new shape |
-| `contract` | Public API, event, or file format. Blocks callers |
-| `observability` | Health, log, or metric on a path that can fail in production |
-| `chore` | Tooling or docs that do not change behavior |
+## Dependency graph [L S F]
 
-Copy the T1 block for every ticket. Delete the EXAMPLE. Keep the graph, the frontier, and **Blocked by** in sync.
-
-## Graph overview
-
-```text
-T1 → T2
-T1 → T3
+```mermaid
+flowchart LR
+  T1 --> T2
 ```
 
-`<Replace with the real edges. One line per edge.>`
-
-## Ready frontier
+## Ready frontier [L S F]
 
 Tickets whose **Blocked by** are all done:
 
 - `<T1, or "none">`
 
----
+## Tickets [L S F]
 
 ### T1 — `<verb + outcome>`
 
 - **Kind:** behavior | migration | contract | observability | chore
-- **AC:** `<FR1, NFR5, or "none">`
-- **Goal:** `<one paragraph: user or operator outcome>`
-- **Done when:** Given `<state>`, when `<action>`, then `<outcome>`
-- **Test first:** `<the failing check to write before production code, or the build/smoke bar for static FE>`
+- **Priority:** Must | Should | Could
+- **Size:** XS | S | M | L
+- **Covers:** `<FR1, AC-FR1.1, AC-FR1.2, BR1>`
+- **Goal:** `<one paragraph: the user or operator outcome>`
+- **Acceptance criteria:**
+  - `<AC-FR1.1, AC-FR1.2 from the SPEC>`
+  - `<ticket-specific: Given … when … then …>`
+- **Test cases:**
+
+  | ID | Type | Given / input | Expected | Level |
+  |----|------|---------------|----------|-------|
+  | TC-T1.1 | positive | `<concrete input>` | `<concrete result>` | `<unit / integration / e2e>` |
+  | TC-T1.2 | negative | `<invalid input>` | `<rejection, nothing written>` | `<level>` |
+
+- **Out of scope:** `<what a reviewer should not expect in this ticket>`
 - **Files:** `<likely paths>`
 - **Verify:** `<command and the expected signal>`
+- **Edge cases:** `<EC ids or concrete cases, or "none">`
 - **Blocked by:** —
 - **Blocks:** `<T2 or —>`
 - **Parallel?** yes | no
 - **Status:** todo | doing | done
-- **Notes:** `<migration reversibility, flag default, or "none">`
-
-### T2 — `<verb + outcome>`
-
-- **Kind:** behavior | migration | contract | observability | chore
-- **AC:** `<id>`
-- **Goal:** `<one paragraph>`
-- **Done when:** Given `<state>`, when `<action>`, then `<outcome>`
-- **Test first:** `<check>`
-- **Files:** `<paths>`
-- **Verify:** `<command>`
-- **Blocked by:** `<T1 or —>`
-- **Blocks:** —
-- **Parallel?** yes | no
-- **Status:** todo | doing | done
-- **Notes:** `<or "none">`
-
-<!-- EXAMPLE — delete before saving
-### T0 — Reject an empty cart at checkout
-
-- **Kind:** behavior
-- **AC:** FR1
-- **Goal:** A shopper cannot place an order with no lines, and the attempt leaves no order row.
-- **Done when:** Given an empty cart, when the shopper checks out, then the API returns 422 and the order table is unchanged.
-- **Test first:** `test/checkout.test.ts` asserts 422 before the handler exists.
-- **Files:** `src/checkout.ts`, `test/checkout.test.ts`
-- **Verify:** `npm test -- checkout` exits 0
-- **Blocked by:** —
-- **Blocks:** —
-- **Parallel?** no
-- **Status:** todo
-- **Notes:** none
--->

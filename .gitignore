@@ -7,3 +7,5 @@ artifacts/**
 .DS_Store
 node_modules/
 .wfendtoend-backup/
+__pycache__/
+*.pyc

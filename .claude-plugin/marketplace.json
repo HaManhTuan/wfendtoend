@@ -1,0 +1,14 @@
+{
+  "name": "wfendtoend",
+  "owner": {
+    "name": "HaManhTuan"
+  },
+  "description": "wf — end-to-end delivery workflow for Claude Code (grill → SPEC → plan → tickets → TDD → review → verify → ship → release) with hook-enforced gates.",
+  "plugins": [
+    {
+      "name": "wf",
+      "source": "./",
+      "description": "End-to-end delivery workflow for Claude Code with hook-enforced gates."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "wfendtoend": {
+      "source": { "source": "github", "repo": "HaManhTuan/wfendtoend" }
+    }
+  },
+  "enabledPlugins": {
+    "wf@wfendtoend": true
+  }
+}

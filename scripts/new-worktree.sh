@@ -23,7 +23,13 @@ if [[ -d "$WT_PATH" ]]; then
 fi
 
 git worktree add -b "$BRANCH" "$WT_PATH" "$BASE_REF"
+# The edit gate reads artifacts/ (current task, waivers, possibly uncommitted SPEC/DESIGN/review).
+if [[ -d "$ROOT/artifacts" ]]; then
+  mkdir -p "$WT_PATH/artifacts"
+  cp -R "$ROOT/artifacts/." "$WT_PATH/artifacts/"
+  echo "Copied artifacts/ (task state) into the worktree."
+fi
 echo "Created worktree:"
 echo "  path:   $WT_PATH"
 echo "  branch: $BRANCH"
-echo "Open a Cursor window / agent on that path with a role-specific prompt."
+echo "Run claude in that path (same wf plugin) with a role-specific prompt: slug + ticket id."
