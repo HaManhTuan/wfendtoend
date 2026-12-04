@@ -6,7 +6,7 @@
 - **Branch:** `<name>`
 - **SHA:** `<git rev-parse --short HEAD>`
 
-The next agent starts with this file and `AGENTS.md`. The next action is one command or one skill, not “continue somehow”.
+The next agent starts with this file (`/wf:status` points at it). The next action is one command or one skill, not “continue somehow”.
 
 ## Goal
 

@@ -1,83 +1,107 @@
 # PLAN: <title>
 
 - **Slug:** `<slug>`
-- **SPEC:** `artifacts/specs/<slug>.md`
+- **Template:** v2
 - **Status:** draft | approved
 - **Owner:** `<name>`
+- **SPEC:** `artifacts/specs/<slug>.md`
+- **DESIGN:** `artifacts/designs/<slug>.md` | none (lite)
 
-A developer with no chat history must be able to execute this file. No empty `TBD`. Delete the EXAMPLE step before saving.
+<!--
+HOW TO FILL — a developer with no chat history must be able to execute this file.
+Markers: [L S F] all profiles, [S F] standard+full, [F] full only, [opt] may stay empty.
+Traceability: every FR (except Won't), NFR and BR from the SPEC appears once, mapped to a step, a ticket and a test.
+Steps are vertical slices (a behavior end to end), not layers. Size XS/S/M/L; anything bigger is split.
+Lint: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only plan,tickets
+Worked example: ${CLAUDE_PLUGIN_ROOT}/templates/examples/plans/team-invites.md
+-->
 
-## Task / scope
+## Objective [L S F]
 
-`<One sentence: what this plan delivers, and the scope file or SPEC section that bounds it.>`
+`<One sentence: what this plan delivers, bounded by which SPEC sections.>`
 
-## Current state
+## Inputs [L S F]
+
+| Input | Path | Status |
+|-------|------|--------|
+| SPEC | `artifacts/specs/<slug>.md` | approved |
+| DESIGN | `artifacts/designs/<slug>.md` | approved |
+| Spec review | `artifacts/reviews/<slug>-spec-review.md` | `<no open blocker>` |
+
+## Current state [S F]
 
 `<What already exists. What this plan will not rewrite.>`
 
-## Requirements traceability
+## Milestones [F]
 
-Every FR and in-scope NFR from the SPEC appears once. Steps that mitigate a high risk appear here too.
+| Milestone | Steps | Demo / exit criterion |
+|-----------|-------|-----------------------|
+| M1 `<name>` | S1–S3 | `<what can be shown>` |
 
-| Requirement / AC | Plan step | Ticket |
-|------------------|-----------|--------|
-| FR1 | S1 | T1 |
-| NFR5 | S2 | T2 |
+## Traceability [L S F]
 
-## Seams
+| Requirement | Plan step | Ticket | Test |
+|-------------|-----------|--------|------|
+| FR1 | S1 | T1 | `<TC-T1.1, TC-T1.2>` |
+| NFR1 | S3 | T3 | `<load test command>` |
+| BR1 | S1 | T1 | `<TC-T1.3>` |
 
-| Seam | Module | Hidden behind it |
-|------|--------|------------------|
-| `<public function, route, or page>` | `<path>` | `<what callers must not reach into>` |
+## Work breakdown [L S F]
 
-## Order constraints
+### S1 — `<verb + outcome>`
 
-`<migration before contract before behavior, when those kinds exist. Observability on the critical path unless the user waived it. Otherwise "no extra order".>`
+- **Covers:** `<FR1, AC-FR1.1, AC-FR1.2, BR1>`
+- **Kind:** behavior | migration | contract | observability | chore
+- **Depends on:** —
+- **Files:** `<repo-relative paths>`
+- **Change:** `<what becomes true>`
+- **Tests:** `<test written first: file + case names>`
+- **Run:** `<exact command>`
+- **Expected:** `<exit 0 and the assertion; the new test failed before the change>`
+- **Size:** XS | S | M | L
 
-## Plan steps
+## Order & critical path [S F]
 
-- [ ] **S1** — `<verb + outcome>`
-  - **Kind:** behavior | migration | contract | observability | chore
-  - **Depends on:** —
-  - **Files:** `<repo-relative paths>`
-  - **Change:** `<what becomes true>`
-  - **Run:** `<exact command>`
-  - **Expected:** `<exit 0 and the assertion>`
-  - **Done when:** `<same bar as the ticket>`
+```mermaid
+flowchart LR
+  S1 --> S2
+```
 
-<!-- EXAMPLE — delete this step before saving
-- [ ] **S0** — Reject checkout when the cart is empty
-  - **Kind:** behavior
-  - **Depends on:** —
-  - **Files:** `src/checkout.ts`, `test/checkout.test.ts`
-  - **Change:** POST /checkout with no lines returns 422 and writes nothing
-  - **Run:** `npm test -- checkout`
-  - **Expected:** exit 0; the new test fails before the fix and passes after
-  - **Done when:** FR1 acceptance passes
--->
+`<Why this order: migration before contract before behavior; what can run in parallel.>`
 
-## Won't do / Later
+## Environments & prerequisites [S F]
 
-- `<deferred work, and the trigger that would pull it in>`
+- **Local:** `<services, seed data, env vars>`
+- **Test data / accounts:** `<…>`
+- **Access / secrets needed:** `<or "none">`
 
-## Risks
+## Definition of Done [L S F]
 
-Cover migrations, authz, backwards compatibility, perf hotspots, third-party outages, and rollback. A High/High row needs a plan step or a named waiver. Rollback names a command, or a named "no rollback" waiver.
+- [ ] Every AC in the SPEC has a passing test or a named manual check in `verify`
+- [ ] `<lint / typecheck / build commands>` exit 0
+- [ ] `<docs, migration applied, flag default, observability visible>`
+
+## Risks [L S F]
+
+<!-- Migrations, authz, backwards compatibility, perf hotspots, third-party outages, rollback.
+A High/High row needs a plan step or a named waiver. -->
 
 | Risk | Likelihood | Impact | Mitigation | Owner | Plan step |
 |------|------------|--------|------------|-------|-----------|
 | `<what can go wrong>` | L/M/H | L/M/H | `<action>` | `<name>` | S1 or waiver |
 | Rollback | `<L/M/H>` | `<L/M/H>` | `<command, or waiver: name + date>` | `<name>` | `<step or waiver>` |
 
-- **Sensitive surface:** none | `<list, matching the SPEC>`
+## Won't do [S F]
 
-## Open questions
+- `<deferred work, and the trigger that would pull it in>`
 
-| Question | Blocks execute? | Owner |
-|----------|-----------------|-------|
-| `<fact>` | yes / no | `<name>` |
+## Open questions [L S F]
 
-## Approval
+| Question | Blocks | Owner |
+|----------|--------|-------|
+| none | — | — |
+
+## Approval [opt]
 
 - **Approved by:** `<name>`
 - **Date:** `<YYYY-MM-DD>`

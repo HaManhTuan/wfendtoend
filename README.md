@@ -1,404 +1,242 @@
-# cursor-workflow (wfendtoend)
+# wf — quy trình A→Z cho Claude Code (wfendtoend)
 
-Bộ quy trình A→Z cho **Cursor Agent**: từ ý tưởng → phỏng vấn → SPEC → plan → ticket → code → review → verify → commit.
+Plugin Claude Code đưa agent đi hết vòng: ý tưởng → phỏng vấn (grill) → SPEC → plan → ticket → code (TDD) → review → verify → commit → release.
+
+Khác với một bộ prompt: các luật cứng được **hook chặn thật**. Agent không sửa được code khi SPEC chưa được duyệt, và không thể nói "xong" khi chưa verify.
 
 Repo: [HaManhTuan/wfendtoend](https://github.com/HaManhTuan/wfendtoend)
 
 ---
 
-## Bạn cần làm gì? (tóm tắt)
+## Tóm tắt
 
-1. **Cài kit** vào folder dự án (một lần / repo).
-2. **Mở dự án trong Cursor.**
-3. Gõ slash **`/greenfield`** (app mới) hoặc **`/feature`** (tính năng mới).
-4. **Trả lời từng câu hỏi** của agent (grill) — đừng bảo “code luôn” nếu chưa approve SPEC.
-5. Khi agent hỏi approve SPEC / plan → đọc file trong `artifacts/` rồi ok.
-6. Bảo agent **implement** → xem `npm test` / `npm run build` (verify, có bảng acceptance).
-7. Bảo **commit** khi hài lòng (`ship`) — đó là git, chưa phải user đang dùng.
-8. Khi muốn dev/user nhận bản: **`/release`** (changelog, migrate, rollback, người ký).
-
-Agent **phải** ghi nhật ký tại `artifacts/reviews/<slug>-run-log.md` (slash + skill từng bước).
-
----
-
-## Ví dụ: ý tưởng “website bán hàng”
-
-Giả sử bạn muốn làm **shop MVP** (catalog + giỏ + checkout giả lập).
-
-### Bước 0 — Tạo folder dự án
-
-```bash
-mkdir -p /path/to/my-shop && cd /path/to/my-shop
-git init -b main
-```
-
-### Bước 1 — Cài workflow vào repo đó
-
-Clone kit (hoặc dùng bản local), rồi:
-
-```bash
-# Nếu đã clone wfendtoend:
-./scripts/install-to-project.sh /path/to/my-shop
-
-# Xem trước (không ghi file):
-./scripts/install-to-project.sh /path/to/my-shop --dry-run
-
-# Chỉ lấy .cursor (repo đã có AGENTS.md riêng):
-./scripts/install-to-project.sh /path/to/my-shop --cursor-only
-```
-
-Installer **không đè** file của bạn mặc định. Conflict → skip; muốn thay thì `--force` (có backup `.wfendtoend-backup/`).
-
-Sau install, mở **`/path/to/my-shop`** trong Cursor (không mở nhầm folder kit).
-
-### Bước 2 — (Khuyến nghị) skill hỗ trợ tìm thêm & FE
-
-Chạy **một lần trên máy** (user/global), không nhét vào core kit:
-
-```bash
-npx skills add https://github.com/vercel-labs/skills --skill find-skills
-```
-
-Shop là FE/UI → thêm:
-
-```bash
-npx skills add anthropics/skills --skill frontend-design
-
-# Optional — smoke test trong browser sau này
-npm i -g agent-browser && agent-browser install
-npx skills add https://github.com/vercel-labs/agent-browser --skill agent-browser
-```
-
-Muốn agent **reuse trước, viết ít code hơn** khi implement → xem **Ponytail**.  
-Muốn **audit bảo mật** (auth, API, inject…) trước khi ship → xem **security-audit**.
-
-### Bước 3 — Bắt đầu trong Cursor (slash)
-
-Trong chat Agent, gõ:
-
-```text
-/greenfield
-```
-
-Rồi mô tả ngắn, ví dụ:
-
-```text
-Làm website bán hàng MVP: catalog sản phẩm, giỏ hàng, trang checkout giả lập.
-Chưa cần thanh toán thật / admin CMS.
-```
-
-**Agent sẽ:**
-
-| Thứ tự | Việc agent làm | Slash / skill | File bạn mở để xem |
-|--------|----------------|---------------|--------------------|
-| 1 | Ghi run-log | `run-log` | `artifacts/reviews/shop-mvp-run-log.md` |
-| 2 | **Phỏng vấn** (1 câu / lượt) | `discover` / `grilling` | `artifacts/research/shop-mvp.md` |
-| 3 | Viết SPEC → bạn approve | `discover` | `artifacts/specs/shop-mvp.md` |
-| 4 | Khoá scope | `lock-scope` | `…-scope.md` hoặc section trong SPEC |
-| 5 | Plan + rủi ro | `write-plan`, `risk-assess` | `artifacts/plans/…` |
-| 6 | Cắt ticket | `to-tickets` | `artifacts/tickets/…` |
-| 7 | Bạn nói “làm đi” | `implement` + `tdd` | code trong repo |
-| 8 | Review 2 trục | `dual-review` | `artifacts/reviews/…` |
-| 9 | Chạy check | `verify` | `artifacts/reviews/…-verify.md` |
-| 10 | Bạn nói “commit” | `ship` | git commit |
-
-### Bước 4 — Bạn trả lời grill (bắt buộc)
-
-Agent hỏi từng câu, ví dụ:
-
-- Bán gì? (thời trang / đồ ăn / digital…)
-- Ai là khách?
-- Checkout giả lập thế nào là đủ?
-- Stack? (Next / Laravel + Blade / …)
-- Có tài khoản đăng nhập không?
-
-Gõ câu trả lời bình thường.  
-Muốn bỏ phỏng vấn (không khuyến nghị): phải gõ rõ:
-
-```text
-skip grill: dùng assumptions trong research — MVP chỉ catalog + cart localStorage, không auth
-```
-
-Không có câu đó → agent **không được** tự bịa assumption rồi code.
-
-### Bước 5 — Approve rồi mới code
-
-Khi có SPEC/plan/tickets, bạn gõ kiểu:
-
-```text
-SPEC ok. Plan ok. Implement T1.
-```
-
-Hoặc:
-
-```text
-Làm hết các ticket ready frontier.
-```
-
-### Bước 6 — Xem / chạy app (tuỳ stack)
-
-Ví dụ frontend:
-
-```bash
-npm install
-npm run dev
-npm run build
-```
-
-### Bước 7 — Ship
-
-```text
-Commit giúp với message rõ ràng. Đừng push.
-```
+1. **Cài plugin** một lần trên máy.
+2. Trong repo app: **`/wf:setup`** (một lần / repo — bật gate).
+3. Gõ **`/wf:feature`** (tính năng) · **`/wf:greenfield`** (app mới) · **`/wf:bug`** (lỗi).
+4. **Trả lời grill** (agent hỏi bằng hộp chọn, tối đa 4 câu/lượt).
+5. Đọc SPEC trong `artifacts/specs/` → **duyệt**. Trước khi hỏi duyệt, agent chạy **lint** và (profile standard/full) **reviewer độc lập**. Trước bước này hook **chặn** mọi lần sửa code.
+6. standard/full: duyệt **DESIGN** (`artifacts/designs/`). Duyệt plan/tickets → agent implement → `dual-review` → `verify` (có bảng acceptance).
+7. Bảo **commit** khi hài lòng (`ship`) — đó là git, chưa phải người dùng có bản.
+8. Muốn đưa bản cho người dùng: **`/wf:release`** (changelog, migrate, rollback, người ký).
+9. Phiên sau: mở Claude là thấy ngay task đang làm; hoặc gõ **`/wf:status`**.
 
 ---
 
-## Claude Code (terminal)
+## Cài đặt
 
-Cùng một router. `CLAUDE.md` import `AGENTS.md` và các rule. Skill và slash là symlink sang `.cursor/`, không có bản thứ hai.
+Yêu cầu: Claude Code, `git`, Python 3 (`python3`, hoặc `python` trên Windows/Git Bash; hook dùng thư viện chuẩn). Thiếu Python thì hook lỗi im lặng và **không có gate nào chạy** — `/wf:setup` kiểm tra điều này.
+
+Trong Claude Code:
+
+```text
+/plugin marketplace add HaManhTuan/wfendtoend
+/plugin install wf@wfendtoend
+```
+
+Hoặc từ shell, cài theo project (ghi vào `.claude/settings.json`, commit được cho cả team):
 
 ```bash
-cd /path/to/app
+claude plugin marketplace add HaManhTuan/wfendtoend
+claude plugin install wf@wfendtoend --scope project
+```
+
+Cập nhật: `/plugin` → Installed → **Update now** (hoặc `claude plugin update wf@wfendtoend` từ shell), rồi `/reload-plugins` để phiên đang mở nhận bản mới. Marketplace bên thứ ba mặc định **không** tự update; bật trong `/plugin` → Marketplaces nếu muốn.
+
+### Cho cả team
+
+`/wf:setup` có thể thêm vào `.claude/settings.json` của repo:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "wfendtoend": { "source": { "source": "github", "repo": "HaManhTuan/wfendtoend" } }
+  },
+  "enabledPlugins": { "wf@wfendtoend": true }
+}
+```
+
+Mỗi người vẫn phải tin cậy folder (trust) và cài một lần.
+
+### Repo đang dùng bản Cursor cũ
+
+```text
+/wf:migrate
+```
+
+Hoặc chạy script trực tiếp (luôn dry-run trước):
+
+```bash
+/path/to/wfendtoend/scripts/migrate-from-cursor.sh /path/to/app --dry-run
+/path/to/wfendtoend/scripts/migrate-from-cursor.sh /path/to/app
+```
+
+Script chỉ xoá file có nội dung **trùng đúng** một phiên bản kit đã phát hành (so hash với `scripts/legacy-kit-hashes.txt`). File bạn đã sửa và file không phải của kit được giữ lại và liệt kê. Mọi thứ bị xoá đều có backup trong `.wfendtoend-backup/<thời gian>/`. `GLOSSARY.md`, `docs/agents/issue-tracker.md`, `artifacts/` không bị đụng tới.
+
+---
+
+## Ví dụ: website bán hàng
+
+```bash
+mkdir -p ~/code/my-shop && cd ~/code/my-shop && git init -b main
 claude
 ```
 
-Trong phiên:
+```text
+/wf:setup
+/wf:greenfield Làm website bán hàng MVP: catalog, giỏ hàng, checkout giả lập. Chưa cần thanh toán thật.
+```
+
+| # | Agent làm | Skill | File để xem |
+|---|-----------|-------|-------------|
+| 1 | Đặt task hiện tại, ghi run-log | `run-log` | `artifacts/.wf/current`, `artifacts/reviews/shop-mvp-run-log.md` |
+| 2 | Phỏng vấn (hộp chọn, ≤4 câu/lượt) | `discover` → `grilling` | `artifacts/research/shop-mvp.md` |
+| 3 | Viết SPEC (profile `full`) → lint → reviewer → **bạn duyệt** | `discover`, `artifact-review` | `artifacts/specs/shop-mvp.md`, `artifacts/reviews/shop-mvp-spec-review.md` |
+| 4 | Khoá scope (trong SPEC) | `lock-scope` | SPEC |
+| 4b | Thiết kế kỹ thuật → **bạn duyệt** | `write-design` + `artifact-review` | `artifacts/designs/shop-mvp.md` |
+| 5 | Plan + rủi ro | `write-plan`, `risk-assess` | `artifacts/plans/shop-mvp.md` |
+| 6 | Cắt ticket | `to-tickets` | `artifacts/tickets/shop-mvp.md` |
+| 7 | Bạn nói "làm đi" | `implement` + `tdd` | code |
+| 8 | Review 2 trục song song | `dual-review` (2 sub-agent) | `artifacts/reviews/shop-mvp.md` |
+| 9 | Chạy check, bảng acceptance | `verify` | `artifacts/reviews/shop-mvp-verify.md` |
+| 10 | Bạn nói "commit" | `ship` | git |
+
+Bỏ phỏng vấn (không khuyến nghị) — phải chính bạn gõ:
 
 ```text
-/feature
-/greenfield
-/bug
-/release
+skip grill: MVP chỉ catalog + cart localStorage, không auth
 ```
 
-`/release`, `/teach`, `/handoff`, `/wayfinder`, `/prototype`, `/triage` lấy từ skill cùng tên. Installer tạo symlink này. Repo đã cài kit cũ: chạy lại `install-to-project.sh`.
+Hook ghi lại câu này; agent tự viết waiver vào file thì **không** được tính.
 
-## Cheat sheet — Cursor slash
+---
 
-| Gõ trong Cursor | Khi nào |
-|-----------------|---------|
-| `/ask` | Không biết bắt đầu đâu |
-| `/greenfield` | App / sản phẩm mới |
-| `/feature` | Tính năng mới trên repo đã có |
-| `/bug` | Bug / regression |
-| `/handoff` | Hết context / giao agent khác |
-| `/triage` | Dọn inbox issue |
-| `/wayfinder` | Epic nhiều session |
-| `/architecture` | Rà soát kiến trúc |
-| `/prototype` | Thử UI/logic trước khi lock SPEC |
-| `/teach` | Học, không ship product |
-| `/release` | Đưa bản đã verify cho đúng đối tượng (deploy/publish). Không phải commit |
+## Gate (hook)
 
-## Cheat sheet — shell (kit)
+Hook chỉ chạy trong repo có thư mục `artifacts/` (do `/wf:setup` tạo). Repo khác không bị ảnh hưởng.
 
-```bash
-# Cài vào app
-./scripts/install-to-project.sh /path/to/app
-./scripts/install-to-project.sh /path/to/app --dry-run
-./scripts/install-to-project.sh /path/to/app --cursor-only
-./scripts/install-to-project.sh /path/to/app --force
+| Hook | Khi nào | Làm gì |
+|------|---------|--------|
+| **SessionStart** | mở phiên, resume, `/clear`, sau compact | Nạp router (slash, pipeline, luật) + bảng phase của task hiện tại |
+| **Edit gate** (PreToolUse: Edit/Write/MultiEdit/NotebookEdit) | agent sửa file ngoài `artifacts/`, `docs/adr/`, `GLOSSARY.md` | Chỉ cho qua khi: Q&A đã trả lời (hoặc waiver bạn gõ) **và** SPEC `**Status:** approved` (SPEC v2: lint sạch; standard/full: thêm DESIGN đã duyệt + lint sạch, và spec review còn khớp hash, không blocker mở); hoặc bug note có `## Root cause`; hoặc bạn gõ `skip gate: …` trong phiên này |
+| **Waiver** (UserPromptSubmit) | bạn gõ `skip grill: …` / `skip gate: …` / `accept finding: R<n> …` | Ghi vào `artifacts/.wf/waivers.log`. Agent không được sửa file này |
+| **Done gate** (Stop) | agent nói "xong / done / fixed…" mà code mới hơn file verify | Bắt agent quay lại `verify` (một lần, không lặp) |
 
-# Worktree song song (Orca-lite)
-./scripts/new-worktree.sh api-impl
-```
+Lối thoát cho sửa vặt (typo): gõ `skip gate: sửa typo footer`.
 
-## File quan trọng sau khi cài
+Giới hạn đã biết: hook không chặn ghi file qua shell (`echo > file` trong Bash). Router dặn agent không lách, nhưng đó không phải chặn cứng. Hook lỗi nội bộ → **cho qua** và in cảnh báo (không bao giờ khoá phiên).
 
-| Path | Việc của nó |
-|------|-------------|
-| `AGENTS.md` | Router skill |
-| `.cursor/skills/` | Playbook từng phase |
-| `.cursor/commands/` | Slash `/feature`… |
-| `artifacts/` | SPEC, plan, tickets, **run-log** (commit `*.md`) |
+---
+
+## Cheat sheet — slash
+
+| Gõ | Khi nào |
+|----|---------|
+| `/wf:feature` | Tính năng mới / đổi hành vi |
+| `/wf:greenfield` | Sản phẩm mới |
+| `/wf:bug` | Bug / regression |
+| `/wf:review-spec` | Review lại SPEC / DESIGN / PLAN (khi gate báo review thiếu hoặc cũ) |
+| `/wf:status` | Đang ở đâu? `/wf:status <slug>` chuyển task, `/wf:status done` đóng task |
+| `/wf:ask` | Không biết bắt đầu từ đâu |
+| `/wf:setup` | Lần đầu trong repo |
+| `/wf:migrate` | Repo còn bản Cursor cũ |
+| `/wf:wayfinder` | Epic / nhiều quyết định chưa rõ |
+| `/wf:prototype` | Thử thiết kế, vứt đi được |
+| `/wf:architecture` | Khảo sát chỗ cần làm sâu module |
+| `/wf:triage` | Xử lý inbox issue |
+| `/wf:handoff` | Hết context / đổi người |
+| `/wf:release` | Đưa bản đã verify tới người dùng |
+| `/wf:retro` | Cải tiến harness sau phiên |
+| `/wf:teach` | Học, không ship |
+
+Các skill phase (`discover`, `write-plan`, `implement`, `ship`…) và primitive (`tdd`, `verify`, `run-log`…) do agent tự nạp khi tới bước — bạn không cần gõ.
+
+## SPEC, DESIGN, PLAN chuẩn (template v2)
+
+Template theo chuẩn: SPEC theo ISO/IEC/IEEE 29148, DESIGN là design doc / arc42 với sơ đồ C4 và sequence (Mermaid), ADR theo MADR. Ví dụ mẫu: `templates/examples/` (profile standard nên không có các mục chỉ dành cho full) (tính năng mời thành viên, profile standard).
+
+| Profile | Khi nào | Cần gì trước khi code |
+|---------|---------|------------------------|
+| `lite` | 1 route / 1 rule / 1 hành vi, không entity mới, không màn hình mới | SPEC 8 mục bắt buộc, lint sạch |
+| `standard` | một tính năng (mặc định) | SPEC + DESIGN được duyệt, lint sạch, review không còn blocker |
+| `full` | sản phẩm, epic, hoặc có sensitive surface | như standard + STRIDE, state model, notification, release |
+
+SPEC v2 có: use case (luồng chính, luồng phụ, luồng lỗi), FR có priority (MoSCoW), nguồn (Q-id) và use case, acceptance criteria Given/When/Then (Must cần ≥ 2 AC, có 1 AC âm), business rule, ma trận phân quyền, data dictionary + ERD, state model, màn hình kèm trạng thái, NFR đo được, edge case. Heading và id bằng tiếng Anh (lint đọc); nội dung viết bằng ngôn ngữ của bạn.
+
+**Lint** — `scripts/spec_lint.py` trong plugin; agent tự chạy trước mỗi lần hỏi duyệt (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug>`), gate cũng gọi nó. Lint kiểm tra cấu trúc và truy vết: mục bắt buộc đã điền, không còn `<placeholder>`, id không trùng và tham chiếu đúng, FR nào cũng có AC, DESIGN có test cho mọi FR, PLAN truy vết đủ FR/NFR/BR → step → ticket → test, ticket nào cũng có test case. Lint không đánh giá nội dung có hợp lý không; phần đó do reviewer làm.
+
+**Reviewer độc lập** (standard/full, chạy song song trước mỗi lần hỏi duyệt, hoặc khi gõ `/wf:review-spec`):
+
+| Agent | Góc nhìn | Rubric | Skill |
+|-------|----------|--------|-------|
+| `requirements-reviewer` | BA/requirements engineer không dự phỏng vấn: so SPEC với Q&A | `RQ-*` (ISO 29148) | `domain-modeling` |
+| `design-reviewer` | kiến trúc sư trực on-call: DESIGN có đáp ứng SPEC, an toàn, hợp codebase | `DS-*` (arc42, ISO 25010, OWASP ASVS, STRIDE) | `codebase-design` |
+| `plan-reviewer` | tech lead giao hàng: thứ tự, truy vết tới test, kích thước | `PL-*` (traceability, INVEST, TDD) | `risk-assess`, `tdd` |
+
+Rubric nằm trong `skills/review-spec/rubrics/`. Mỗi finding ghi id luật, bằng chứng (Q-id hoặc số dòng) và mức độ blocker / major / minor. Câu hỏi chỉ bạn trả lời được thì agent hỏi lại bạn, không tự đoán. Muốn giữ nguyên một blocker thì chính bạn gõ `accept finding: R3 <lý do>`.
+
+Artifact cũ (không có dòng `Template: v2`) vẫn dùng luật gate cũ.
+
+## File trong repo app sau setup
+
+| Path | Vai trò |
+|------|---------|
+| `artifacts/**/*.md` | Audit trail — **commit** |
+| `artifacts/.wf/` | Trạng thái local (task hiện tại, waiver) — không commit |
 | `GLOSSARY.md` | Ngôn ngữ chung |
-| `docs/agents/issue-tracker.md` | Tracker / label |
+| `docs/adr/` | Quyết định kiến trúc |
+| `docs/agents/issue-tracker.md` | Tracker + label |
 
-## Pipeline (nhớ một hình)
-
-```text
-/greenfield hoặc /feature
-  → discover (grill + Q&A) → lock-scope → write-plan → risk-assess → to-tickets
-  → implement (+ tdd) → dual-review → verify → ship → release → retro
-```
-
-`ship` = commit/PR. `release` = đối tượng dùng được bản đó. Repo đã cài kit cũ cần cài lại (hoặc `--force`) để lấy skill `/release`.
+Template SPEC/PLAN/… nằm trong plugin, không copy vào repo app.
 
 ## Nguyên tắc cứng
 
-1. **Grill trước code** (hoặc `skip grill:` có chữ ký user).  
-2. **Slash + run-log** = dấu vết cho người đọc sau.  
-3. **Artifacts trên git** (`artifacts/**/*.md`).  
-4. **Verify có exit code và bảng acceptance** trước khi nói xong.  
-5. **Static FE** có thể verify bằng build/smoke, không ép Jest giả.
-6. **Không gọi commit là release.**
+1. Không code trước discover + SPEC được duyệt, lint sạch (và DESIGN + review với standard/full) — hook chặn.
+2. Không giả định ngầm: research có **Q&A log** hoặc **Waiver**.
+3. Không nói "xong" khi chưa có verify (exit code + bảng acceptance).
+4. Ship là git. Release là người dùng.
+5. Một slice dọc một lần; tidy chỉ khi xanh.
+6. Song song chỉ trong git worktree riêng; merge xong verify lại.
 
-## FE design skills (stack — không nằm trong core)
+---
 
-Xem bảng chọn + lệnh cài trong mục “Optional — frontend design” trước đây; tóm tắt:
+## Kết hợp skill ngoài (tuỳ chọn, không nằm trong core)
 
-```bash
-npx skills add anthropics/skills --skill frontend-design
-npx skills add leonxlnx/taste-skill --skill design-taste-frontend   # optional
-npx skills add evondev/evondevKit -a cursor                         # wireframe gate
-```
+- **Frontend:** `npx skills add anthropics/skills --skill frontend-design`; smoke trình duyệt bằng `agent-browser` nếu có (verify ghi "browser smoke skipped" nếu không).
+- **[Ponytail](https://github.com/DietrichGebert/ponytail):** phong cách code "lazy senior" khi implement/review. Cài theo hướng dẫn Claude Code trong repo của nó. Không chép `CLAUDE.md`/`AGENTS.md` của Ponytail đè lên cấu hình project.
+- **[security-audit](https://github.com/cloudflare/security-audit-skill):** săn lỗ hổng nhiều pha trước release khi SPEC có sensitive surface (auth, PII, payment, upload, multi-tenant, public API):
 
-Dùng trên **repo app**, không copy vào core kit này.
+  ```bash
+  npx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit
+  ```
 
-## Ponytail (optional — code gọn hơn)
+  Finding `confirmed` → `/wf:bug` → verify → ship. Ghi path report vào verify/release (mục Sensitive surface).
 
-[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) là **skill/prompt cho agent** (“lazy senior”: reuse trước, viết tối thiểu, vẫn giữ test/security). Nó **không** thay cursor-workflow và **không** phải framework backend.
+---
 
-| Lớp | Vai trò |
-|-----|---------|
-| **cursor-workflow** | Quy trình: grill → SPEC → plan → ticket → implement → verify → ship → release |
-| **Ponytail** | Phong cách code khi agent đang implement/review: ít code thừa, ưu tiên cái đã có trong repo |
-
-### Khi nào dùng chung
-
-- Xây **backend** (API, DB, auth…) hoặc FE bằng `/greenfield` / `/feature` như bình thường.
-- Bật Ponytail để lúc `implement` / review agent ít over-engineer.
-- **Không** cài workflow vào repo Ponytail để “biến Ponytail thành backend” — sai mục đích.
-
-### Cài Ponytail cho Cursor (trên máy / project app)
-
-Theo [INSTALL.md (Cursor)](https://github.com/DietrichGebert/ponytail/blob/main/INSTALL.md#cursor) — clone một lần, rồi gắn hooks:
+## Phát triển kit này
 
 ```bash
-# Clone ngoài repo app (giữ path ổn định)
-git clone https://github.com/DietrichGebert/ponytail ~/src/ponytail
-cd ~/src/ponytail
-
-# User-level (mọi project Cursor):
-node scripts/cursor-hooks.js install
-
-# Hoặc chỉ project đang mở (sau khi đã cài cursor-workflow vào app):
-node scripts/cursor-hooks.js install --project /path/to/my-app
+claude --plugin-dir .          # chạy Claude với plugin từ working tree
+bash scripts/check-kit.sh      # validate plugin, frontmatter, chuỗi gọi skill, test hook + migrate
 ```
 
-Cần `node` trên PATH. Mở chat Cursor mới sau khi cài.
+| Path | Vai trò |
+|------|---------|
+| `.claude-plugin/` | `plugin.json` (plugin `wf`) + `marketplace.json` (`wfendtoend`) |
+| `skills/` | 46 skill: entry (`/wf:…`), phase, primitive |
+| `agents/` | `standards-reviewer`, `spec-reviewer` cho `dual-review`; `requirements-reviewer`, `design-reviewer`, `plan-reviewer` cho `artifact-review` |
+| `hooks/` | `hooks.json`, `wf_hook.py`, `router.md` (≤ 6000 ký tự) |
+| `templates/` | SPEC, DESIGN, PLAN, TICKETS, ADR, SPEC-REVIEW (v2), VERIFY, BUG, …; `examples/` là ví dụ mẫu |
+| `scripts/` | `spec_lint.py`, `check-kit.sh`, `setup-project.sh`, `migrate-from-cursor.sh`, `gen-legacy-hashes.sh`, `new-worktree.sh` |
+| `tests/` | test hook, test lint (Python unittest), test setup, test migrate |
 
-Trong chat (tin nhắn thường, không phải slash kit):
+Quy tắc phân loại skill (check-kit kiểm tra):
 
-```text
-/ponytail          # xem level hiện tại
-/ponytail lite
-/ponytail full
-/ponytail ultra
-/ponytail off
-```
+- **Entry** — `disable-model-invocation: true`; người dùng gõ `/wf:<name>`.
+- **Phase** — agent nạp `wf:<name>` khi tới bước; không được tắt model-invocation, nếu không chuỗi `/wf:feature` gãy.
+- **Primitive** — `user-invocable: false`; ẩn khỏi menu `/`.
 
-Gỡ hooks: `node scripts/cursor-hooks.js uninstall` (thêm `--project …` nếu đã cài theo project).
-
-Chi tiết / lệnh review-audit trên host khác: [ponytail README](https://github.com/DietrichGebert/ponytail#commands).
-
-### Thứ tự khuyến nghị khi làm backend mới
-
-```text
-1. mkdir app && git init
-2. ./scripts/install-to-project.sh /path/to/app     # cursor-workflow
-3. (optional) node ~/src/ponytail/scripts/cursor-hooks.js install --project /path/to/app
-4. Mở /path/to/app trong Cursor → /greenfield → grill → approve SPEC → implement
-```
-
-### Cảnh báo xung đột
-
-- **Không** copy `AGENTS.md` của Ponytail đè lên `AGENTS.md` của kit — router workflow sẽ mất.
-- Prefer **hooks** (`cursor-hooks.js`) thay vì rule `.cursor/rules/ponytail.mdc` nếu đã dùng hooks (Ponytail: khi có rule thì hooks không inject level).
-- Installer kit mặc định **không đè** file; tránh `--force` nếu project đã có hooks/rules Ponytail.
-- Subagent Cursor và cloud agent có thể **không** nhận ruleset Ponytail (giới hạn upstream) — pipeline `/feature` vẫn chạy bình thường.
-
-## security-audit (optional — audit bảo mật)
-
-[cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) biến agent thành **auditor bảo mật** nhiều pha: recon → hunting → validate độc lập → `findings.json` → báo cáo. Đây là skill seed của harness Cloudflare ([blog](https://blog.cloudflare.com/build-your-own-vulnerability-harness)). Nó **không** thay `dual-review` / `verify` của kit — bổ sung khi cần tìm lỗ hổng thật, có bằng chứng.
-
-| Lớp | Vai trò |
-|-----|---------|
-| **cursor-workflow** | Ship đúng scope: SPEC → ticket → code → verify |
-| **Ponytail** | Code gọn, reuse |
-| **security-audit** | Săn & xác minh vulnerability (confirmed / needs_validation / rejected) |
-
-### Khi nào dùng trong pipeline
-
-```text
-… → implement → dual-review → verify
-                 └─ (optional) security audit trước release nếu đụng auth/PII/tiền/upload
-                 └─ ship (git) → release (đối tượng nhận bản)
-```
-
-- Sau slice có **auth, input user, API, payment, upload, multi-tenant**.
-- Trước release / PR nhạy cảm — không cần chạy mỗi typo fix.
-- Có thể hỏi hẹp (`./src/api`) hoặc full codebase.
-
-### Cài (user/global hoặc theo agent — không nhét vào core kit)
-
-```bash
-npx skills add https://github.com/cloudflare/security-audit-skill \
-  --skill security-audit
-
-# Mọi project trên máy:
-npx skills add https://github.com/cloudflare/security-audit-skill \
-  --skill security-audit \
-  --global
-```
-
-Cần agent hỗ trợ tool use + sub-agent song song, và **Node.js** (validator `validate-findings.cjs` / `validate-coverage-ledger.cjs`).
-
-### Chạy trong Cursor (trên repo app)
-
-```text
-security audit this codebase
-```
-
-```text
-find security vulnerabilities in ./src
-```
-
-```text
-do a security review, output to ~/audits/my-project
-```
-
-Full audit (pen-test / “audit codebase”) ghi artifact ra thư mục output (mặc định kiểu `~/security-audit-skill/<repo>/run-<N>` nếu bạn không chỉ định). Chỉ ghi **trong** repo khi bạn chọn path mà VCS ignore — đừng commit `findings.json` nhạy cảm vào `artifacts/` trừ khi team chủ đích.
-
-Verdict chính:
-
-| Verdict | Nghĩa |
-|---------|--------|
-| `confirmed` | Có trace nguồn + kết quả quan sát được trong biên |
-| `needs_validation` | Còn fact chưa resolve — **không** gắn severity |
-| `rejected` | Candidate đã bị phản chứng |
-
-### Gắn với verify / ship của kit
-
-1. Chạy audit → đọc `REPORT.md` / `FINDINGS-DETAIL.md` (hoặc path bạn chỉ định).
-2. Ticket hoá `confirmed` (và `needs_validation` nếu cần điều tra) → `/bug` hoặc `/feature` nhỏ.
-3. Fix → `verify` lại → rồi mới `ship`.
-4. Log ngắn trong run-log: skill ngoài kit (`security-audit`) + path report.
-
-### Cảnh báo
-
-- Full audit **tốn token/thời gian** (nhiều sub-agent) — scope hẹp khi có thể.
-- Không có sandbox OS đúng chuẩn thì skill giữ lead ở `needs_validation` thay vì chạy target code — xem [Requirements](https://github.com/cloudflare/security-audit-skill#requirements).
-- Đây **không** thay thế review pháp lý / pen-test người; cũng không thay iron law verify của kit.
-
-### Thứ tự khuyến nghị (backend nhạy cảm)
-
-```text
-1. Cài cursor-workflow vào app
-2. (optional) Ponytail hooks
-3. (optional) npx skills add … --skill security-audit
-4. /greenfield|/feature → grill → implement → dual-review → verify
-5. Trước release: “security audit …” khi có sensitive surface → ticket fix → verify → ship → /release
-```
-
-## Install nâng cao
-
-| Flag | Nghĩa |
-|------|--------|
-| _(mặc định)_ `--full` | `.cursor` + AGENTS + glossary + artifacts + templates |
-| `--cursor-only` | Chỉ rules/skills/commands |
-| `--dry-run` | In plan, không ghi |
-| `--force` | Ghi đè conflict (backup trước) |
-| `--symlink` | Symlink skill mới về kit |
+Phát hành phiên bản mới: chạy `/wf:release` — nó tăng `version` trong `.claude-plugin/plugin.json` (người dùng đứng ở version cũ cho tới khi bạn tăng).
 
 ## License
 

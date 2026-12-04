@@ -33,7 +33,7 @@ Discover mode requires **Q&A log** or **Waiver**. Cited mode requires **Findings
 
 ## Q&A log
 
-Required for discover mode unless Waiver is filled. One question per agent turn. Keep every answer.
+Required for discover mode unless Waiver is filled. Questions come from `grilling` (AskUserQuestion, up to 4 independent per turn). Keep every answer on an `**A:**` line — the edit gate reads them.
 
 ### Q1. `<question>`
 

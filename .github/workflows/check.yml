@@ -1,0 +1,29 @@
+name: check-kit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # migrate test installs the last Cursor-era kit from history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Claude Code CLI (plugin validate only; no API key needed)
+        run: npm install -g @anthropic-ai/claude-code
+      - name: check-kit
+        env:
+          CI: "true"
+        run: |
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          bash scripts/check-kit.sh

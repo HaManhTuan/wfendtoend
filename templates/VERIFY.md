@@ -26,11 +26,11 @@ skipped — `<tool missing or no UI>` | ran — `<URL, what was clicked, what wa
 
 ## Acceptance evidence
 
-One row per FR, in-scope NFR, and ticket **Done when**. Use `no AC in spec` only when the SPEC really has none.
+One row per acceptance criterion: for a v2 SPEC each AC id (`AC-FR1.1`) and NFR, naming the test case (`TC-T1.2`) or command; for a v1 SPEC each FR, in-scope NFR and ticket **Done when**. Use `no AC in spec` only when the SPEC really has none.
 
 | AC / Done when | Evidence | Result |
 |----------------|----------|--------|
-| `<FR1>` | `<command, waiver name, or “no AC in spec”>` | pass / fail / waived |
+| `<AC-FR1.1>` | `<command, waiver name, or “no AC in spec”>` | pass / fail / waived |
 
 ## Sensitive surface
 

@@ -1,77 +1,69 @@
 #!/usr/bin/env bash
-# check-kit.sh — fail if delivery-gate phrases drift out of the harness.
-set -euo pipefail
+# check-kit.sh — fail when the wf plugin drifts: manifest, skill frontmatter, invocation
+# classes, references, router size, Cursor leftovers, rubric ids, hook + lint + migrate tests,
+# template/lint drift, worked example, shell lint.
+# CI=true makes a missing `claude` CLI a failure instead of a warning.
+set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT" || exit 1
+export PYTHONDONTWRITEBYTECODE=1  # never leave .pyc in the plugin tree
 fail=0
+bad() { echo "FAIL  $*" >&2; fail=1; }
+ok() { echo "ok    $*"; }
 
-need() {
-  local file="$1"
-  local needle="$2"
-  if ! grep -qF -- "$needle" "$ROOT/$file"; then
-    echo "MISSING in $file: $needle" >&2
-    fail=1
+# 1. plugin + marketplace manifest
+if command -v claude >/dev/null 2>&1; then
+  if out="$(claude plugin validate . 2>&1)" && grep -q "Validation passed" <<<"$out"; then
+    ok "claude plugin validate ."
+  else
+    bad "claude plugin validate ."; echo "$out" >&2
   fi
-}
-
-need AGENTS.md "| \`release\` |"
-need AGENTS.md "Ship is git. Release is the audience."
-need GLOSSARY.md "| **Release** |"
-need GLOSSARY.md "| **Ship** |"
-need GLOSSARY.md "| **Acceptance evidence** |"
-need GLOSSARY.md "| **Sensitive surface** |"
-need GLOSSARY.md "| **Integration verify** |"
-need .cursor/skills/verify/SKILL.md "Acceptance evidence"
-need .cursor/skills/verify/SKILL.md "Sensitive surface"
-need .cursor/skills/ship/SKILL.md "Ship does not release."
-need .cursor/skills/release/SKILL.md "rollback"
-need .cursor/skills/to-tickets/SKILL.md "observability"
-need .cursor/skills/parallel-worktrees/SKILL.md "integration verify"
-need .cursor/skills/retro/SKILL.md "success"
-need .cursor/commands/greenfield.md "wayfinder"
-need .cursor/commands/release.md "/release"
-need templates/VERIFY.md "Acceptance evidence"
-need templates/RELEASE.md "Rollback"
-need templates/TICKETS.md "**Kind:**"
-need templates/SPEC.md "Sensitive surface"
-need templates/SPEC.md "Failure modes"
-need templates/PLAN.md "Likelihood"
-need templates/HANDOFF.md "Not done"
-need templates/RUN-LOG.md "append-only"
-need templates/REVIEW.md "Out of scope creep"
-need templates/VERIFY.md "Browser smoke"
-need templates/RELEASE.md "Deploy"
-need templates/WAYFINDER.md "Door"
-need templates/RESEARCH.md "Q&A log"
-need templates/ADR.md "Revisit when"
-need templates/QUESTIONNAIRE.md "Fold-back"
-need AGENTS.md "publish-tickets"
-need .cursor/skills/publish-tickets/SKILL.md "Do not re-run the whole batch."
-need .cursor/skills/to-tickets/SKILL.md "publish-tickets"
-need .cursor/skills/lock-scope/SKILL.md "do not write a second file"
-need .cursor/skills/discover/SKILL.md "one-seam"
-need .cursor/skills/verify/SKILL.md "regression check"
-need .cursor/skills/implement/SKILL.md "Amendments"
-need templates/SPEC.md "Amendments"
-need templates/SPEC.md "one-seam"
-need CLAUDE.md "@AGENTS.md"
-need CLAUDE.md "@.cursor/rules/00-workflow.mdc"
-
-if [[ ! -L "$ROOT/.claude/skills/discover" ]]; then
-  echo "MISSING symlink .claude/skills/discover" >&2
-  fail=1
+elif [[ "${CI:-}" == "true" ]]; then
+  bad "claude CLI missing in CI"
+else
+  echo "warn  claude CLI not on PATH — plugin validate skipped (required in CI)"
 fi
-if [[ ! -L "$ROOT/.claude/commands/feature.md" ]]; then
-  echo "MISSING symlink .claude/commands/feature.md" >&2
-  fail=1
+
+# 2–6. structure checks in one Python pass
+python3 scripts/check_structure.py "$ROOT" || fail=1
+
+# 7. tests
+if python3 -m unittest discover -s tests/hooks >/tmp/wf-hook-tests.$$ 2>&1; then
+  ok "hook tests ($(grep -Eo 'Ran [0-9]+ tests' /tmp/wf-hook-tests.$$))"
+else
+  bad "hook tests"; cat /tmp/wf-hook-tests.$$ >&2
 fi
-if [[ -e "$ROOT/.claude/commands/release.md" ]]; then
-  echo "UNEXPECTED .claude/commands/release.md (skill owns /release)" >&2
-  fail=1
+rm -f /tmp/wf-hook-tests.$$
+if python3 -m unittest discover -s tests/kit >/tmp/wf-kit-tests.$$ 2>&1; then
+  ok "check_structure tests ($(grep -Eo 'Ran [0-9]+ tests' /tmp/wf-kit-tests.$$))"
+else
+  bad "check_structure tests"; cat /tmp/wf-kit-tests.$$ >&2
+fi
+rm -f /tmp/wf-kit-tests.$$
+if python3 -m unittest discover -s tests/lint >/tmp/wf-lint-tests.$$ 2>&1; then
+  ok "lint tests ($(grep -Eo 'Ran [0-9]+ tests' /tmp/wf-lint-tests.$$))"
+else
+  bad "lint tests"; cat /tmp/wf-lint-tests.$$ >&2
+fi
+rm -f /tmp/wf-lint-tests.$$
+if out="$(python3 scripts/spec_lint.py --check-templates templates 2>&1)"; then ok "templates match the lint section table"; else bad "template headings drift from scripts/spec_lint.py SECTIONS"; echo "$out" >&2; fi
+if out="$(python3 scripts/spec_lint.py team-invites --artifacts templates/examples 2>&1)"; then ok "worked example lint-clean"; else bad "templates/examples fails lint"; echo "$out" >&2; fi
+if out="$(bash tests/migrate/test_migrate.sh 2>&1)"; then ok "migrate test"; else bad "migrate test"; echo "$out" >&2; fi
+if out="$(bash tests/setup/test_setup.sh 2>&1)"; then ok "setup test"; else bad "setup test"; echo "$out" >&2; fi
+
+# 8. shell
+for s in scripts/*.sh tests/*/*.sh; do
+  bash -n "$s" || bad "bash -n $s"
+done
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck -S warning scripts/*.sh tests/*/*.sh && ok "shellcheck" || bad "shellcheck"
+else
+  echo "warn  shellcheck not installed — skipped"
 fi
 
 if [[ "$fail" -ne 0 ]]; then
+  echo "check-kit: FAILED" >&2
   exit 1
 fi
-
 echo "check-kit: ok"
