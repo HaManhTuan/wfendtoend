@@ -17,8 +17,8 @@ The status table is updated in place (one row per phase). **Entries are append-o
 | implement | `implement` | | done | T1–T9; hooks + migrate test-first |
 | review | `dual-review` | | done | 2 parallel sub-agents; 10 should-fix + nits fixed; `artifacts/reviews/claude-native.md` |
 | verify | `verify` | | done | check-kit exit 0; live smoke; A1–A3 approved |
-| ship | `ship` | | todo | deferred by user 2026-12-05 |
-| release | `release` | `/wf:release` | todo | deferred by user 2026-12-05 |
+| ship | `ship` | | done | 65f0df6 on feat/claude-plugin-v2, together with pro-templates |
+| release | `release` | `/wf:release` | doing | v2.0.0 ready; see artifacts/reviews/pro-templates-release.md |
 | retro | `retro` | | todo | |
 
 ## Entries

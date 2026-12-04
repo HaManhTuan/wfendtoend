@@ -18,7 +18,7 @@ The status table is updated in place (one row per phase). **Entries are append-o
 | review | `dual-review` | | done | 2 + 8 findings; all fixed except one nit (accept matched by R-id) |
 | verify | `verify` | | done | check-kit ok; 62 hook + 23 lint tests; live runs recorded |
 | ship | `ship` | | done | branch feat/claude-plugin-v2, one commit with claude-native (shared files cannot be split) |
-| release | `release` | `/wf:release` | todo | |
+| release | `release` | `/wf:release` | doing | v2.0.0 tagged + pushed; released when merged to main |
 | retro | `retro` | | todo | |
 
 ## Entries
@@ -83,3 +83,10 @@ The status table is updated in place (one row per phase). **Entries are append-o
 - **Entry command:** _(implicit — user chose “Two commits on a new branch”, then “One commit, message covers both” after learning the split is not clean)_
 - **Skill:** `ship`
 - **Outcome:** Committed on branch `feat/claude-plugin-v2`, one commit with claude-native (shared files cannot be split). check-kit ok (CI mode) before commit.
+
+### 2026-12-05T11:00:00+07:00 — release
+
+- **Entry command:** _(implicit — user chose “Push + tag v2.0.0”)_
+- **Skill:** `release`
+- **Outcome:** Release file written (status ready). Branch pushed and tag v2.0.0 created; users receive it after the merge to `main`.
+- **Artifacts:** `artifacts/reviews/pro-templates-release.md`
