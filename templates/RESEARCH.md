@@ -1,11 +1,34 @@
 # Research: <title>
 
 - **Slug:** `<slug>`
+- **Interview:** v2
+- **Mode:** discover | grill-me | cited | evidence
+- **Profile:** lite | standard | full
 - **Date:** `<YYYY-MM-DD>`
-- **Mode:** discover | cited | evidence
 - **Question:** `<one sentence this file answers>`
 
+<!--
+Interview v2 (discover and grill-me): lint reads this file —
+  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only research
+Keep `- **Interview:** v2`. Profile is required for mode discover (grill-me may delete the line).
+Every Q&A entry carries **Area:** (one or more of: problem, roles, flows, rules, data, screens, edge,
+nfr, scope, constraints, premortem), **User:** (the user's reply verbatim: chosen option labels or
+typed text) and **A:** (the answer as recorded). An answer that starts with `n.a.` or `defer`
+(English token, whatever the chat language) marks that one area not applicable or deferred, and
+must carry exactly one area. Q ids only grow; never renumber.
+-->
+
 Discover mode requires **Q&A log** or **Waiver**. Cited mode requires **Findings** with a source on every non-obvious claim. Evidence mode requires **Authorization** and a pointer on every claim. Delete sections that the mode does not use, and say which mode you kept.
+
+## Profile
+
+`<lite | standard | full — why (one line). Discover only; the SPEC must use the same profile.>`
+
+## Known from context
+
+Read before the first question: code, existing artifacts, `GLOSSARY.md`. Do not ask the user what is here, except to confirm it by quoting it.
+
+- `<fact — path:line>` (or `greenfield: no code yet`)
 
 ## Sources
 
@@ -37,11 +60,19 @@ Required for discover mode unless Waiver is filled. Questions come from `grillin
 
 ### Q1. `<question>`
 
+**Area:** `<problem>`
+
+**User:** `<the user's reply, verbatim>`
+
 **A:** `<answer>`
 
 ### Q2. `<question>`
 
-**A:** `<answer>`
+**Area:** `<nfr>`
+
+**User:** `<nfr>`
+
+**A:** `<n.a. — why, or the answer>`
 
 ## Waiver
 

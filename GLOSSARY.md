@@ -11,7 +11,14 @@ Shared language for humans and agents. Prefer these terms in code, tickets, and 
 | **Design** | Technical answer to an approved SPEC: context, flows, data, contracts, security, test strategy (`artifacts/designs/<slug>.md`) | design decided while coding |
 | **Spec lint** | `scripts/spec_lint.py`: required sections filled, ids resolve, every FR has ACs and is traced to design, plan, tickets and tests | "looks complete" |
 | **Artifact review** | Independent reviewer agents (requirements, design, plan) applying rubric rules (`RQ-*`, `DS-*`, `PL-*`) before approval; result in `<slug>-spec-review.md` | the author reviewing their own SPEC |
-| **Accepted finding** | A review blocker the user chose to keep, typed as `accept finding: R<n> <reason>` and logged by the hook | an agent waving a blocker through |
+| **Accepted finding** | A review blocker (`R<n>`) or interview gap (`I<n>`) the user chose to keep, typed as `accept finding: <id> <reason>` and logged by the hook | an agent waving a blocker through |
+| **Area** | One of the interview topics a Q&A entry is tagged with (`**Area:**`): problem, roles, flows, rules, data, screens, edge, nfr, scope, constraints, premortem | "we talked about it" |
+| **Coverage** | The required areas of a profile that have an answered, tagged question (n.a. and defer included) | counting questions |
+| **Drill-down** | A follow-up to a vague answer that names the missing criterion: actor, number or threshold, failure behavior; at most 3 levels, ends on "đủ" | accepting "as usual" |
+| **Known from context** | Research section of facts read from code, artifacts and glossary before the first question, each with `path:line` | asking the user what the code says |
+| **Pre-mortem** | Open question "3 months later this failed or nobody uses it — why?"; each cause becomes a drilled branch | "any risks?" |
+| **Interview review** | Independent `interview-reviewer` pass over the Q&A before the summary and SPEC (standard/full); result in `<slug>-interview-review.md` | the interviewer grading their own interview |
+| **Gap** | One finding of the interview review (`I<n>`): a question missing, too thin or not drilled; closed by a later Q or accepted by the user | a vague "needs more detail" |
 | **Scope lock** | Explicit in/out + assumptions | “we’ll see later” |
 | **Plan** | Ordered implementation steps with verification | wish list |
 | **Ticket** | Tracer-bullet work item with blocking edges | mega-task |
@@ -32,7 +39,7 @@ Shared language for humans and agents. Prefer these terms in code, tickets, and 
 | **Worktree race** | Parallel agents, isolated checkouts, pick winner | shared dirty tree |
 | **Handoff** | Compact artifact for the next agent/session | “continue somehow” |
 | **Current task** | The slug in `artifacts/.wf/current`; hooks and `/wf:status` read it | "the thing we were doing" |
-| **Edit gate** | PreToolUse hook that denies code edits until the current task has discovery + an approved SPEC (v2: lint-clean; standard/full: + approved DESIGN and a current artifact review), or a bug root cause | a rule nobody enforces |
+| **Edit gate** | PreToolUse hook that denies code edits until the current task has discovery (v2 research: full coverage and, standard/full, no open gap) + an approved SPEC (v2: lint-clean; standard/full: + approved DESIGN and a current artifact review), or a bug root cause | a rule nobody enforces |
 | **Done gate** | Stop hook that sends an unverified "done" back to `verify` once | "should work" |
 | **Gate waiver** | `skip grill: …` or `skip gate: …` typed by the user; the hook logs it, the agent cannot write it | an agent-written waiver |
 | **Entry skill** | A skill the user types as `/wf:<name>`; Claude does not load it on its own | a phase skill hidden behind a slash |

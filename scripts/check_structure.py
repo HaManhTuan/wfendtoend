@@ -128,20 +128,20 @@ for p in leftover_scan:
         if re.search(r"cursor", line, re.I) and not re.search(r"migrat|Cursor cũ|Cursor-era", line, re.I):
             errors.append(f"{p}:{i}: mentions Cursor outside migration guidance")
 
-# reviewer rubric ids: every RQ-/DS-/PL- id cited anywhere must be defined in a rubric table
+# reviewer rubric ids: every RQ-/DS-/PL-/IV- id cited anywhere must be defined in a rubric table
 rubric_ids = set()
 for p in root.glob("skills/review-spec/rubrics/*.md"):
-    rubric_ids.update(re.findall(r"^\|\s*((?:RQ|DS|PL)-[A-Z]+)\s*\|", p.read_text(encoding="utf-8"), re.M))
-for prefix, f in (("RQ", "requirements"), ("DS", "design"), ("PL", "plan")):
+    rubric_ids.update(re.findall(r"^\|\s*((?:RQ|DS|PL|IV)-[A-Z]+)\s*\|", p.read_text(encoding="utf-8"), re.M))
+for prefix, f in (("RQ", "requirements"), ("DS", "design"), ("PL", "plan"), ("IV", "interview")):
     if not any(i.startswith(prefix + "-") for i in rubric_ids):
         errors.append(f"skills/review-spec/rubrics/{f}.md: no {prefix}-* rule rows")
 cite_scan = [*scan, *root.glob("templates/examples/**/*.md"), root / "GLOSSARY.md", root / "hooks/wf_hook.py"]
 for p in cite_scan:
     for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
-        for m in re.finditer(r"\b(?:RQ|DS|PL)-[A-Z]+\b", line):
+        for m in re.finditer(r"\b(?:RQ|DS|PL|IV)-[A-Z]+\b", line):
             if m.group(0) not in rubric_ids:
                 errors.append(f"{p}:{i}: rule id {m.group(0)} is not defined in skills/review-spec/rubrics/")
-for a, prefix in (("requirements-reviewer", "RQ"), ("design-reviewer", "DS"), ("plan-reviewer", "PL")):
+for a, prefix in (("requirements-reviewer", "RQ"), ("design-reviewer", "DS"), ("plan-reviewer", "PL"), ("interview-reviewer", "IV")):
     text = (root / "agents" / f"{a}.md").read_text(encoding="utf-8") if (root / "agents" / f"{a}.md").exists() else ""
     if f"{prefix}-" not in text:
         errors.append(f"agents/{a}.md: must apply the {prefix}-* rubric")
@@ -153,7 +153,12 @@ need = {
     "skills/release/SKILL.md": ["rollback"],
     "skills/publish-tickets/SKILL.md": ["Do not re-run the whole batch."],
     "skills/lock-scope/SKILL.md": ["do not write a second file"],
-    "skills/discover/SKILL.md": ["lite", "spec_lint.py", "wf:artifact-review"],
+    "skills/discover/SKILL.md": ["lite", "spec_lint.py", "wf:artifact-review", "Interview: v2", "— còn: <areas>, premortem, I<n>",
+                                 "wf:interview-reviewer", "templates/INTERVIEW-REVIEW.md", "accept finding: I<n>", "(area: <key>)"],
+    "skills/grilling/SKILL.md": ["**actor**", "**number**", "**failure**", "đủ", "3 levels", "2 per task", "(Recommended)",
+                                 "Known from context", "do NOT apply"],
+    "skills/grill-me/SKILL.md": ["wf:grilling", "`- **Mode:** grill-me`", "no coverage gate", "Known from context"],
+    "skills/to-spec/SKILL.md": ["--only research`", "skip grill:"],
     "skills/write-design/SKILL.md": ["wf:artifact-review", "STRIDE"],
     "skills/to-tickets/SKILL.md": ["observability", "publish-tickets", "wf:artifact-review"],
     "skills/artifact-review/SKILL.md": ["--hash", "accept finding:", "same** message", "`lite`: stop here"],
@@ -161,7 +166,11 @@ need = {
     "skills/parallel-worktrees/SKILL.md": ["integration verify"],
     "templates/VERIFY.md": ["Acceptance evidence", "Browser smoke"],
     "templates/RELEASE.md": ["Rollback", "Deploy"],
-    "templates/SPEC.md": ["- **Template:** v2", "Sensitive surface", "failure modes", "Amendments", "lite"],
+    "templates/examples/specs/team-invites.md": ["- **Interview:** v2"],
+    "templates/examples/research/team-invites.md": ["- **Interview:** v2", "**Area:** premortem", "## Known from context"],
+    "templates/examples/reviews/team-invites-interview-review.md": ["Last Q read:", "## Gaps"],
+    "templates/INTERVIEW-REVIEW.md": ["- **Last Q at review:**", "## Reviewer output", "accept finding: I<n>"],
+    "templates/SPEC.md": ["- **Interview:** v2", "- **Template:** v2", "Sensitive surface", "failure modes", "Amendments", "lite"],
     "templates/DESIGN.md": ["- **Template:** v2", "STRIDE", "sequenceDiagram", "FR / AC"],
     "templates/SPEC-REVIEW.md": ["## Reviewed artifacts", "## Findings", "accept finding:"],
     "templates/RUN-LOG.md": ["append-only", "Entry command"],

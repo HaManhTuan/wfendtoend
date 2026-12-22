@@ -2,6 +2,7 @@
 
 - **Slug:** `team-invites`
 - **Template:** v2
+- **Interview:** v2
 - **Profile:** standard
 - **Status:** approved
 - **Date:** `2026-11-21`

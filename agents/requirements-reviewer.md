@@ -25,7 +25,7 @@ Read, in this order: the rubric, `artifacts/research/<slug>.md` (the **Q&A log**
 ## Method
 
 1. Build a table for yourself: every Q&A answer and every goal → where the SPEC carries it (FR/BR/NFR/scope/out of scope) or "nowhere". Every FR → the Q-id or stakeholder that supports it, or "none".
-2. Walk every rule in the rubric (`RQ-TRACE` … `RQ-NFR`) over the SPEC. Check the permissions matrix cell by cell, the state model transition by transition, each screen's states, each AC's values.
+2. Walk every rule in the rubric (`RQ-TRACE` … `RQ-HEADER`) over the SPEC; `RQ-HEADER` is a minor finding when the header lacks `- **Interview:** v2`. Check the permissions matrix cell by cell, the state model transition by transition, each screen's states, each AC's values.
 3. Keep a finding only if you can point at evidence: a Q-id, an artifact line, or two lines that contradict.
 
 ## Output

@@ -143,7 +143,7 @@ class Example(unittest.TestCase):
     def test_cli_ok_and_fast(self):
         p = cli(SLUG, "--artifacts", str(EXAMPLE))
         self.assertEqual(0, p.returncode, p.stdout + p.stderr)
-        self.assertIn("spec-lint: ok (spec, design, plan, tickets)", p.stdout)
+        self.assertIn("spec-lint: ok (research, spec, design, plan, tickets)", p.stdout)
         self.assertLess(p.elapsed, 2.0)  # real budget (300 ms) is measured in verify; CI boxes are slow
 
     def test_lint_in_process_under_budget(self):

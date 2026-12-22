@@ -2,6 +2,7 @@
 
 - **Slug:** `<slug>`
 - **Template:** v2
+- **Interview:** v2
 - **Profile:** lite | standard | full
 - **Status:** draft | approved
 - **Date:** `<YYYY-MM-DD>`
@@ -25,6 +26,9 @@ Open questions, Verification) can never be n/a.
 
 IDs are parsed — keep their shape: UC1, FR1, AC-FR1.1, BR1, NFR1, SCR1, EC1. Never renumber after review.
 Headings, ids and table columns stay in English; body text may be in the user's language.
+`- **Interview:** v2` = the research was interviewed under the v2 rules; spec lint then requires v2 research
+(rule interview-version). An area the user deferred (`**A:** defer …`) needs an Open questions row naming it
+`(area: <key>)` with Blocks = yes (rule defer-open).
 
 Before asking for approval:  python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only spec
 Lint must print `spec-lint: ok`. standard/full then run the spec review (wf:artifact-review).

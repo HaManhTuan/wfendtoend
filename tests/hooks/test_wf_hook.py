@@ -239,9 +239,10 @@ class V2Gate(unittest.TestCase):
         self.r = Repo()
         self.src = self.r.root / "src" / "app.py"
         self.r.current(EX)
-        self.r.write(f"artifacts/research/{EX}.md", RESEARCH_QA)
-        for kind in ("specs", "designs"):
+        for kind in ("research", "specs", "designs"):  # the example is a v2 interview (SPEC says Interview: v2)
             self.r.write(f"artifacts/{kind}/{EX}.md", (EXAMPLE / kind / f"{EX}.md").read_text(encoding="utf-8"))
+        self.r.write(f"artifacts/reviews/{EX}-interview-review.md",
+                     (EXAMPLE / "reviews" / f"{EX}-interview-review.md").read_text(encoding="utf-8"))
         self.review()
 
     def tearDown(self):
@@ -328,6 +329,7 @@ class V2Gate(unittest.TestCase):
 
     def test_lite_needs_no_design_or_review(self):
         self.replace("specs", "- **Profile:** standard", "- **Profile:** lite")
+        self.replace("research", "- **Profile:** standard", "- **Profile:** lite")
         (self.r.root / "artifacts" / "designs" / f"{EX}.md").unlink()
         (self.r.root / "artifacts" / "reviews" / f"{EX}-spec-review.md").unlink()
         self.assertFalse(denied(edit(self.r.root, self.src)))
@@ -434,6 +436,213 @@ class V2Gate(unittest.TestCase):
     def test_v2_gate_fast(self):
         p = edit(self.r.root, self.src)
         self.assertLess(p.elapsed, 5.0)
+
+
+RFIX = KIT / "tests" / "lint" / "fixtures" / "research"
+_tl = __import__("importlib.util").util.spec_from_file_location("test_spec_lint_mod", KIT / "tests" / "lint" / "test_spec_lint.py")
+_tlm = __import__("importlib.util").util.module_from_spec(_tl)
+_tl.loader.exec_module(_tlm)
+LITE_SPEC_APPROVED = (_tlm.LITE_SPEC.replace("- **Status:** draft", "- **Status:** approved")
+                      .replace("- **Approved by:** `<name>`", "- **Approved by:** Example Owner, 2026-12-02"))
+
+
+def drop_area(text, area):
+    """Remove every Q entry tagged only with `area`."""
+    out, parts = [], text.split("### Q")
+    out.append(parts[0])
+    for part in parts[1:]:
+        if f"**Area:** {area}\n" not in part:
+            out.append(part)
+    return "### Q".join(out)
+
+
+class ResearchGate(unittest.TestCase):
+    """T3 / FR4: code edits on a task with v2 research wait for a clean research lint."""
+
+    def setUp(self):
+        self.r = Repo()
+        self.src = self.r.root / "src" / "app.py"
+
+    def tearDown(self):
+        self.r.close()
+
+    def standard_task(self, research, gaps=None):
+        """team-invites: approved v2 SPEC + DESIGN + current review; v2 research from the standard fixture;
+        an interview review whose Gaps rows are `gaps` (None = no interview review file)."""
+        self.r.current(EX)
+        if gaps is not None:
+            self.interview_review(gaps)
+        for kind in ("specs", "designs"):
+            self.r.write(f"artifacts/{kind}/{EX}.md", (EXAMPLE / kind / f"{EX}.md").read_text(encoding="utf-8"))
+        self.r.write(f"artifacts/research/{EX}.md", research.replace("`share-note`", f"`{EX}`"))
+        rows = "".join(
+            f"| artifacts/{k}/{EX}.md | {spec_lint.content_hash((self.r.root / 'artifacts' / k / f'{EX}.md').read_text(encoding='utf-8'))} |\n"
+            for k in ("specs", "designs"))
+        self.r.write(f"artifacts/reviews/{EX}-spec-review.md",
+                     "# Spec review: x\n\n- **Slug:** `team-invites`\n- **Template:** v2\n\n"
+                     "## Reviewed artifacts\n\n| Artifact | Content sha256 |\n|----------|----------------|\n" + rows +
+                     "\n## Findings\n\n| ID | Severity | Rule | Location | Finding | Evidence | Suggested fix | Status |\n"
+                     "|----|----------|------|----------|---------|----------|---------------|--------|\n")
+
+    def std(self):
+        return (RFIX / "standard.md").read_text(encoding="utf-8")
+
+    def interview_review(self, gaps):
+        rows = "".join(f"| {g[0]} | IV-THIN | {g[1]} | {g[2]} | e | q? | {g[3]} | {g[4]} |\n" for g in gaps)
+        out = "".join(f"| {g[0]} | IV-THIN | {g[1]} | {g[2]} | e | q? |\n" for g in gaps) or "No interview gaps.\n"
+        self.r.write(f"artifacts/reviews/{EX}-interview-review.md",
+                     f"# Interview review\n\n- **Slug:** `{EX}`\n- **Last Q at review:** Q11\n\n## Gaps\n\n"
+                     "| ID | Rule | Area | Gap | Evidence | Suggested question | Closed by | Status |\n|---|---|---|---|---|---|---|---|\n"
+                     + rows + "\n## Accepted gaps\n\n| ID | User text |\n|---|---|\n\n"
+                     "## Reviewer output\n\nLast Q read: Q11\n\n" + out)
+
+    def prompt(self, text):
+        return run("prompt", {"hook_event_name": "UserPromptSubmit", "prompt": text}, self.r.root)
+
+    def accepts(self):
+        p = self.r.root / "artifacts" / ".wf" / "waivers.log"
+        return [json.loads(l) for l in p.read_text().splitlines() if '"accept"' in l] if p.exists() else []
+
+    def test_no_interview_review_denies(self):  # TC-T4.13, AC-FR14.1
+        self.standard_task(self.std())
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("interview review missing", reason(p))
+        self.assertEqual(1, reason(p).count("interview review missing"))
+
+    def test_open_gap_denies_with_accept_hint(self):  # TC-T4.14, AC-FR14.2
+        self.standard_task(self.std(), gaps=[("I2", "nfr", "no load target", "", "open")])
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("`accept finding: I2", reason(p))
+
+    def test_agent_accept_denies(self):  # TC-T4.15, AC-FR14.4
+        self.standard_task(self.std(), gaps=[("I2", "nfr", "no load target", "", "accepted")])
+        self.assertTrue(denied(edit(self.r.root, self.src)))
+
+    def test_user_accept_allows(self):  # TC-T4.11, AC-FR14.3
+        self.standard_task(self.std(), gaps=[("I2", "nfr", "no load target", "", "open")])
+        p = self.prompt("accept finding: I2 out of scope this sprint")
+        self.assertIn("interview-review.md", p.json["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("## Accepted gaps", p.json["hookSpecificOutput"]["additionalContext"])
+        row = self.accepts()[-1]
+        self.assertEqual(("I2", EX), (row["finding"], row["slug"]))
+        self.assertEqual(spec_lint.fingerprint("nfr", "no load target"), row["fingerprint"])
+        self.interview_review([("I2", "nfr", "no load target", "", "accepted")])
+        p = edit(self.r.root, self.src)
+        self.assertFalse(denied(p), p.stdout)
+
+    def test_reworded_gap_reopens(self):  # TC-T4.8, AC-FR14.8
+        self.standard_task(self.std(), gaps=[("I2", "nfr", "no load target", "", "open")])
+        self.prompt("accept finding: I2 out of scope this sprint")
+        self.interview_review([("I2", "nfr", "load target agreed", "", "accepted")])
+        self.assertTrue(denied(edit(self.r.root, self.src)))
+
+    def test_unknown_gap_not_found(self):  # TC-T4.9, AC-FR14.5
+        self.standard_task(self.std(), gaps=[("I2", "nfr", "no load target", "", "open")])
+        p = self.prompt("accept finding: I9 x")
+        ctx = p.json["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("I9 was not found", ctx)
+        self.assertIn("interview-review.md", ctx)
+        self.assertIsNone(self.accepts()[-1]["fingerprint"])
+
+    def test_old_r_accept_still_counts(self):  # T4 AC: an R9 accept logged before this change
+        self.standard_task(self.std(), gaps=[])
+        review = self.r.root / "artifacts" / "reviews" / f"{EX}-spec-review.md"
+        review.write_text(review.read_text() + "| R9 | blocker | RQ-AC | FR1 | no negative AC | x | add | accepted |\n")
+        self.assertTrue(denied(edit(self.r.root, self.src)))
+        import hashlib
+        old = hashlib.sha256("rq-ac|no negative ac".encode()).hexdigest()[:16]  # formula before deep-grill
+        p = self.r.root / "artifacts" / ".wf" / "waivers.log"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with p.open("a") as f:
+            f.write(json.dumps({"kind": "accept", "finding": "R9", "slug": EX, "fingerprint": old, "text": "accept finding: R9 ok"}) + "\n")
+        p = edit(self.r.root, self.src)
+        self.assertFalse(denied(p), p.stdout)
+
+    def test_clean_standard_research_allows(self):
+        self.standard_task(self.std(), gaps=[])
+        p = edit(self.r.root, self.src)
+        self.assertFalse(denied(p), p.stdout)
+
+    def test_missing_area_denies(self):  # TC-T3.1, AC-FR4.1
+        self.standard_task(drop_area(self.std(), "edge"))
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("[coverage]", reason(p))
+        self.assertIn("edge", reason(p))
+        self.assertIn("spec_lint.py", reason(p))
+
+    def test_v1_research_keeps_old_rule(self):  # TC-T3.2, AC-FR4.2
+        self.r.current("x")
+        self.r.write("artifacts/research/x.md", RESEARCH_QA)
+        self.r.write("artifacts/specs/x.md", SPEC_APPROVED)
+        self.assertFalse(denied(edit(self.r.root, self.src)))
+
+    def test_lite_clean_allows(self):  # TC-T3.3
+        self.r.current("empty-cart")
+        self.r.write("artifacts/research/empty-cart.md", (RFIX / "lite.md").read_text(encoding="utf-8"))
+        self.r.write("artifacts/specs/empty-cart.md", LITE_SPEC_APPROVED)
+        p = edit(self.r.root, self.src)
+        self.assertFalse(denied(p), p.stdout)
+
+    def test_lint_crash_fails_open(self):  # TC-T3.4
+        self.standard_task(drop_area(self.std(), "edge"))
+        with tempfile.TemporaryDirectory() as plug:
+            shutil.copytree(KIT / "hooks", pathlib.Path(plug) / "hooks")
+            (pathlib.Path(plug) / "scripts").mkdir()
+            (pathlib.Path(plug) / "scripts" / "spec_lint.py").write_text("raise RuntimeError('boom')\n")
+            payload = {"session_id": "s1", "cwd": str(self.r.root), "tool_name": "Edit", "tool_input": {"file_path": str(self.src)}}
+            p = subprocess.run([sys.executable, str(pathlib.Path(plug) / "hooks" / "wf_hook.py"), "pre-tool"],
+                               input=json.dumps(payload), capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PLUGIN_ROOT": plug})
+            self.assertEqual("", p.stdout)
+            self.assertIn("boom", p.stderr)
+            self.assertEqual(1, p.returncode)
+
+    def test_lint_crash_on_research_path_fails_open(self):  # TC-T3.4, AC-FR4.3 — v1 SPEC, so only the new research path loads lint
+        self.r.current("x")
+        self.r.write("artifacts/research/x.md", drop_area(self.std(), "edge").replace("`share-note`", "`x`"))
+        self.r.write("artifacts/specs/x.md", SPEC_APPROVED)
+        self.assertTrue(denied(edit(self.r.root, self.src)))  # sanity: the research path denies with a working lint
+        with tempfile.TemporaryDirectory() as plug:
+            shutil.copytree(KIT / "hooks", pathlib.Path(plug) / "hooks")
+            (pathlib.Path(plug) / "scripts").mkdir()
+            (pathlib.Path(plug) / "scripts" / "spec_lint.py").write_text("raise RuntimeError('boom')\n")
+            payload = {"session_id": "s1", "cwd": str(self.r.root), "tool_name": "Edit", "tool_input": {"file_path": str(self.src)}}
+            p = subprocess.run([sys.executable, str(pathlib.Path(plug) / "hooks" / "wf_hook.py"), "pre-tool"],
+                               input=json.dumps(payload), capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PLUGIN_ROOT": plug})
+            self.assertEqual("", p.stdout)
+            self.assertIn("boom", p.stderr)
+            self.assertEqual(1, p.returncode)
+
+    def test_untyped_waiver_lists_coverage(self):  # TC-T3.5, AC-FR3.11
+        text = self.std()
+        for area in ("roles", "flows", "rules", "data", "screens", "edge", "nfr", "scope", "constraints", "premortem"):
+            text = drop_area(text, area)
+        text += "\n## Waiver\n\n- **User text:** skip grill: prototype only\n- **Assumptions accepted:** defaults\n"
+        self.standard_task(text)
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("[coverage]", reason(p))
+        self.r.waiver("grill", "skip grill: prototype only")
+        p = edit(self.r.root, self.src)
+        self.assertFalse(denied(p), p.stdout)
+
+    def test_grill_me_with_spec(self):  # TC-T3.6, AC-FR15.2, DESIGN UC3
+        text = self.std().replace("- **Mode:** discover", "- **Mode:** grill-me")
+        for area in ("roles", "flows", "rules", "data", "screens", "edge", "nfr", "scope", "premortem"):
+            text = drop_area(text, area)
+        text = text.replace("**Area:** constraints\n\n", "")
+        self.standard_task(text)
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        why = reason(p)
+        self.assertIn("[mode]", why)
+        self.assertIn("[qa-area]", why)
+        for rule in ("[coverage]", "[premortem]", "[interview-review]"):
+            self.assertNotIn(rule, why)
 
 
 class AcceptFinding(unittest.TestCase):

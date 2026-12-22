@@ -12,7 +12,7 @@
 
 | Artifact | Content sha256 |
 |----------|----------------|
-| artifacts/specs/team-invites.md | 739c85e91ef2b1d4f83006cb19babf99beb3da2461bfe970daaa55289ca6d02f |
+| artifacts/specs/team-invites.md | 2b7822d30e1db2ce0710f3f7a3149c957d7f79d50d4bc7de4293477b4cd19f72 |
 | artifacts/designs/team-invites.md | db240462e75547b7ca0c3efa5d634ff315b78a67c6bb5e9cd72bc3ca7194ce7a |
 | artifacts/plans/team-invites.md | 5e5bf34c3b4ca2561a0602030e64126f6074841f12d13e672a898317f4283064 |
 | artifacts/tickets/team-invites.md | f445c3327fce92871efcdf0d8a813bd10b24522409c12a7f29ace2fc76843475 |

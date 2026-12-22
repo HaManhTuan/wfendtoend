@@ -7,7 +7,7 @@ description: >-
 
 # Discover (grill → SPEC)
 
-Misalignment is the #1 failure mode. Interview until the design tree is resolved, then write artifacts.
+Misalignment is the #1 failure mode. Interview until every required area is covered with the user's own answers, have the interview reviewed, then write the SPEC.
 
 ## Entry
 
@@ -16,12 +16,12 @@ Misalignment is the #1 failure mode. Interview until the design tree is resolved
 
 ## Rules
 
-- Grill with `wf:grilling`: AskUserQuestion, up to 4 independent questions per call, one call per turn (skip only if the user pasted a full brief).
-- Record **every** answer under a **Q&A log** in `artifacts/research/<slug>.md`.
+- Grill with `wf:grilling`: context scan first, open questions only for the problem and the pre-mortem, drill every answer to actor / number / failure, Recommended only with a technical basis.
+- Record **every** answer in the **Q&A log** of `artifacts/research/<slug>.md` (Area, User, A) the same turn.
 - Do **not** write production code.
 - When terms sprawl, invoke `domain-modeling`.
 - If the uncertainty is design-shaped, offer `/wf:prototype` before locking SPEC.
-- If chat already resolved everything, prefer `to-spec` (still require a Q&A or “Confirmed from chat” section with bullet facts).
+- If chat already resolved everything, prefer `to-spec` (it still needs a lint-clean research or a waiver).
 
 ## Waiver (only path to skip grilling)
 
@@ -37,46 +37,54 @@ Then in research file:
 - **Recorded in run log:** yes
 ```
 
-The gate compares **User text** with what the hook logged from the user's prompt, character for character.
+The gate compares **User text** with what the hook logged from the user's prompt, character for character. A typed waiver skips coverage, the pre-mortem, the interview review and deferred-area rows.
 
 Log the waiver in **`run-log`**. Silent assumption-filling is **forbidden**.
 
-## Interview coverage
+## Areas and profile
 
-Every SPEC section is filled from an answer, never from a guess. Cover until each branch is decided or explicitly deferred:
+| Area | Covers |
+|------|--------|
+| problem | who is blocked, what they do now, success metric with a number |
+| roles | who may do what (permissions matrix) |
+| flows | main, alternate and error flows |
+| rules | business rules with numbers (limits, expiry, formulas, eligibility) |
+| data | entities, fields shown or checked, lifecycle states |
+| screens | screens with empty / error / loading states; notifications |
+| edge | duplicates, concurrency, limits, dependency down, unauthorized |
+| nfr | performance, security/privacy, accessibility thresholds that apply |
+| scope | in / out of scope with MoSCoW priority |
+| constraints | stack, time, compatibility, verification approach |
+| premortem | why this fails or is unused 3 months later (standard/full) |
 
-1. Problem, who is blocked, success metric with a number
-2. Roles and who may do what (permissions matrix)
-3. Use cases: main flow, alternate flows, error flows
-4. Business rules with concrete numbers (limits, expiry, formulas, eligibility)
-5. Data: entities, fields shown or checked, lifecycle states
-6. Screens and their empty / error / loading states; notifications
-7. Edge cases: duplicates, concurrency, limits, dependency down, unauthorized
-8. NFRs that apply (performance, security/privacy, accessibility) with thresholds
-9. In scope / out of scope with MoSCoW priority
-10. Constraints (stack, time, compatibility) and the verification approach
-
-## Profile
-
-Pick one and record why in the research file:
+Required: `lite` = problem, flows, rules, edge, scope, constraints (6). `standard` / `full` = the first 10, plus an answered `premortem` Q.
 
 | Profile | When | DESIGN | Reviewers |
 |---------|------|--------|-----------|
 | `lite` | one route, one rule or one behavior; no new entity, no new screen | none | lint only |
-| `standard` | one feature (default) | required | yes |
-| `full` | a product, an epic, or a new sensitive surface | required, with STRIDE | yes |
+| `standard` | one feature (default) | required | interview reviewer + artifact review |
+| `full` | a product, an epic, or a new sensitive surface | required, with STRIDE | interview reviewer + artifact review |
 
-## Outputs (required)
+## Steps
 
-1. `artifacts/research/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/RESEARCH.md` (mode `discover`) — must include **Q&A log** _or_ **Waiver**
-2. `artifacts/specs/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/SPEC.md` (v2) with the chosen **Profile**. Fill the sections the markers require for that profile; keep ids (`UC1`, `FR1`, `AC-FR1.1`, `BR1`, `NFR1`, `SCR1`, `EC1`). Every FR's **Source** is a Q-id. Depth to aim for: `${CLAUDE_PLUGIN_ROOT}/templates/examples/specs/team-invites.md`.
-3. Run-log entries for discover start + SPEC ready
+1. **Context scan.** Copy `${CLAUDE_PLUGIN_ROOT}/templates/RESEARCH.md` to `artifacts/research/<slug>.md` with `- **Interview:** v2`, `- **Mode:** discover` and the profile you propose; write the reason under `## Profile`. Fill `## Known from context` (facts with `path:line`) before the first question.
+2. **Problem** — open question 1 of 2, with an example answer.
+3. **Areas.** Ask the remaining required areas with `wf:grilling`; offer the "which areas do NOT apply?" question when several may not apply. Drill each answer (≤ 3 levels, stop on "đủ").
+4. **Progress line.** End every turn that asked an interview question with one line:
+   `coverage <done>/<required> — còn: <areas>, premortem, I<n>`
+   `<done>` counts required areas only (`/6` lite, `/10` standard/full). After `còn:` list the uncovered areas, then (standard/full) `premortem` while it is unanswered, then open interview gaps by id. A turn that only drills keeps the count; a turn that asks nothing (an aside) has no progress line.
+5. **Pre-mortem** (standard/full) — open question 2 of 2: "3 months after release this failed or nobody uses it — why?" Drill each cause the user names as its own Q tagged `premortem`. If the user does not know, ask one option question whose causes you build from their earlier `rules` and `edge` answers; do not close the interview while no cause is recorded.
+6. **Lint the research:** `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only research`. Ask more until only the interview-review finding is left (standard/full) or it prints `spec-lint: ok` (lite).
+7. **Interview review** (standard/full, once per task). Run the `wf:interview-reviewer` agent with the slug, the repo root and `${CLAUDE_PLUGIN_ROOT}/skills/review-spec/rubrics/interview.md`. Write `artifacts/reviews/<slug>-interview-review.md` from `${CLAUDE_PLUGIN_ROOT}/templates/INTERVIEW-REVIEW.md`: `Last Q at review`, the gaps table, and the reviewer's reply verbatim under `## Reviewer output`. Close each gap by asking its question as a new Q (write it in `Closed by`), or the user types `accept finding: I<n> <reason>`. Never set a gap `accepted` yourself; do not run the reviewer again.
+8. **Closing summary** — only when lint is clean. One table: the profile with its reason, then area → decision → Q-ids. Start it with `Interview: v2` (or `Interview: old — old gate` when the research has no `- **Interview:** v2` line). Wait for the user to confirm or correct; a correction becomes a new Q before any SPEC write.
+9. **SPEC.** Write `artifacts/specs/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/SPEC.md` (v2) with `- **Interview:** v2` and the same profile as the research. Keep ids (`UC1`, `FR1`, `AC-FR1.1`, `BR1`, `NFR1`, `SCR1`, `EC1`); every FR's **Source** is a Q-id. For each area the user deferred, add an Open questions row `| <question> (area: <key>) | yes | <owner> |`; remove it once a later Q answers the area. Depth to aim for: `${CLAUDE_PLUGIN_ROOT}/templates/examples/specs/team-invites.md`.
+10. Run-log entries for discover start, interview review and SPEC ready. The summary entry records the Q count, how many branches stopped on "đủ" and how many at 3 levels, and the interview-review gap count.
 
 ## Before asking approval
 
-1. Lint: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only spec` until `spec-lint: ok`.
+1. Lint: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --only research,spec` until `spec-lint: ok`.
 2. `standard` / `full`: load `wf:artifact-review` with scope `spec` (independent `wf:requirements-reviewer`, fixes, questions back to the user, hashes). `lite`: lint only.
-3. Resolve open questions (or a user-typed waiver), then ask the user to approve the SPEC. On approval set `**Status:** approved` and fill **Approval**; next `lock-scope`.
+3. Resolve open questions (or a user-typed waiver), then ask the user to approve the SPEC. The approval request names the interview version: `Interview: v2`, or `Interview: old — old gate` when the research has no `- **Interview:** v2` line. On approval set `**Status:** approved` and fill **Approval**; next `lock-scope`.
 
 ## Optional
 

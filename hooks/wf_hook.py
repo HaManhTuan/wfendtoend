@@ -30,7 +30,7 @@ CLAIM_RE = re.compile(
     r"|xong|hoàn thành|hoàn tất|đã sửa",
     re.IGNORECASE,
 )
-ACCEPT_RE = re.compile(r"(?<!`)\baccept finding:[ \t]*(R\d+)\b[ \t]*([^\n`]*)", re.IGNORECASE)
+ACCEPT_RE = re.compile(r"(?<!`)\baccept finding:[ \t]*([RI]\d+)\b[ \t]*([^\n`]*)", re.IGNORECASE)
 LINT_SHOWN = 8
 NEGATION_RE = re.compile(r"(\bnot\b|n't\b|\bno\b|\bnever\b|\byet\b|\bchưa\b|\bkhông\b)[^.!?\n]*$", re.IGNORECASE)
 
@@ -122,39 +122,33 @@ class State:
         return False
 
     def waiver_typed(self, slug):
-        body = section(read(self.art / "research" / f"{slug}.md"), "Waiver")
-        m = re.search(r"\*\*User text:\*\*[ \t]*(.+)", body)
-        if not m or is_placeholder(m.group(1)):
-            return False
-        claimed = norm(m.group(1))
-        return any(claimed == norm(t) for t in self.waivers("grill"))
+        """One rule for hook and lint: scripts/spec_lint.py decides (BR12)."""
+        return load_lint().waiver_typed(self.art, slug)
 
     def spec_approved(self, slug):
         return bool(re.search(r"\*\*Status:\*\*\s*`?approved", read(self.art / "specs" / f"{slug}.md"), re.IGNORECASE))
 
     def accepted(self, slug, finding, fingerprint):
-        for line in read(self.art / ".wf" / "waivers.log").splitlines():
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if (row.get("kind") == "accept" and row.get("slug") == slug and row.get("finding") == finding
-                    and fingerprint and row.get("fingerprint") == fingerprint):
-                return True
-        return False
+        return load_lint().accepted_typed(self.art, slug, finding, fingerprint)
 
     def root_cause(self, slug):
         body = section(read(self.art / "research" / f"{slug}-bug.md"), "Root cause")
         return any(not is_placeholder(l) for l in body.splitlines() if l.strip())
 
 
+_LINT = []
+
+
 def load_lint():
-    """scripts/spec_lint.py of this plugin, imported in-process (a crash propagates: the hook fails open)."""
+    """scripts/spec_lint.py of this plugin, imported in-process once per hook run (a crash propagates: the hook fails open)."""
+    if _LINT:
+        return _LINT[0]
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("wf_spec_lint", PLUGIN_ROOT / "scripts" / "spec_lint.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    _LINT.append(mod)
     return mod
 
 
@@ -168,11 +162,15 @@ def table_rows(lint, body):
 
 
 def finding_fingerprint(row):
-    """Binds an acceptance to one finding: its rule and text. A reused R-id is a different finding."""
-    import hashlib
+    """Binds an acceptance to one finding: R = rule|finding, I = area|gap (lint's formula). A reused id is a different finding."""
+    if "gap" in row:
+        return load_lint().fingerprint(row.get("area", ""), row.get("gap", ""))
+    return load_lint().fingerprint(row.get("rule", ""), row.get("finding", ""))
 
-    text = re.sub(r"\s+", " ", f"{row.get('rule', '')}|{row.get('finding', '')}").strip().casefold()
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+def interview_gaps(lint, st, slug):
+    review = read(st.art / "reviews" / f"{slug}-interview-review.md")
+    return table_rows(lint, section(review, "Gaps")) if review else []
 
 
 def review_findings(lint, st, slug):
@@ -180,7 +178,32 @@ def review_findings(lint, st, slug):
     return review, (table_rows(lint, section(review, "Findings")) if review else [])
 
 
-def v2_problems(st, slug, spec_text):
+def lint_problem(lint, st, slug, kinds, label):
+    """One gate line listing the first LINT_SHOWN findings of `kinds`, or nothing when clean."""
+    findings = lint.lint(st.art, slug, kinds)
+    if not findings:
+        return []
+    shown = [f"  {f}" for f in findings[:LINT_SHOWN]]
+    more = len(findings) - LINT_SHOWN
+    only = "" if set(kinds) != {"research"} else " --only research"
+    return [
+        f"- {label} clean ({len(findings)} finding(s)):\n" + "\n".join(shown)
+        + (f"\n  … {more} more" if more > 0 else "")
+        + f'\n  see all: python3 "{PLUGIN_ROOT}/scripts/spec_lint.py" {slug}{only}'
+    ]
+
+
+def research_v2(st, slug):
+    text = read(st.art / "research" / f"{slug}.md")
+    return "**Interview:**" in text and load_lint().interview_v2(text)
+
+
+def research_problems(st, slug):
+    """FR4, FR14: a v2 research (`- **Interview:** v2`) must be research-lint clean (interview review included)."""
+    return lint_problem(load_lint(), st, slug, ("research",), "research-lint")
+
+
+def v2_problems(st, slug, spec_text, research=False):
     """What still blocks code for a v2 SPEC (FR7, FR13). Empty list = gate open."""
     lint = load_lint()
     probs = []
@@ -198,15 +221,7 @@ def v2_problems(st, slug, spec_text):
         elif not re.search(r"\*\*Status:\*\*\s*`?approved", design_text, re.IGNORECASE):
             probs.append(f"- DESIGN artifacts/designs/{slug}.md with `**Status:** approved` (after the user approves it)")
     kinds = ("spec", "design") if full else ("spec",)
-    findings = lint.lint(st.art, slug, kinds)
-    if findings:
-        shown = [f"  {f}" for f in findings[:LINT_SHOWN]]
-        more = len(findings) - LINT_SHOWN
-        probs.append(
-            f"- spec-lint clean ({len(findings)} finding(s)):\n" + "\n".join(shown)
-            + (f"\n  … {more} more" if more > 0 else "")
-            + f'\n  see all: python3 "{PLUGIN_ROOT}/scripts/spec_lint.py" {slug}'
-        )
+    probs += lint_problem(lint, st, slug, (("research",) if research else ()) + kinds, "research/spec-lint" if research else "spec-lint")
     if full:
         review = read(st.art / "reviews" / f"{slug}-spec-review.md")
         if not review:
@@ -281,10 +296,14 @@ def pre_tool(payload, st):
         missing.append(
             f"- an answered **Q&A log** in artifacts/research/{slug}.md, or a **Waiver** whose User text the user really typed (`skip grill: …`)"
         )
+    v2_research = research_v2(st, slug)
     if "**Template:**" in spec_text and load_lint().is_v2(spec_text):
-        missing += v2_problems(st, slug, spec_text)
-    elif not st.spec_approved(slug):
-        missing.append(f"- artifacts/specs/{slug}.md with `**Status:** approved` (after the user approves it)")
+        missing += v2_problems(st, slug, spec_text, research=v2_research)  # one lint call: no duplicate findings
+    else:
+        if v2_research:
+            missing += research_problems(st, slug)
+        if not st.spec_approved(slug):
+            missing.append(f"- artifacts/specs/{slug}.md with `**Status:** approved` (after the user approves it)")
     if not missing:
         return
     deny(
@@ -313,7 +332,12 @@ def prompt(payload, st):
             continue
         slug = slug or st.slug()
         rid = m.group(1).upper()
-        _, found = review_findings(load_lint(), st, slug) if slug else ("", [])
+        if not slug:
+            found = []
+        elif rid.startswith("I"):
+            found = interview_gaps(load_lint(), st, slug)
+        else:
+            _, found = review_findings(load_lint(), st, slug)
         match = next((r for r in found if r.get("id", "").upper() == rid), None)
         full = f"accept finding: {rid} {why}"
         row = {"time": _now(), "session_id": payload.get("session_id"), "kind": "accept", "finding": rid, "slug": slug,
@@ -324,10 +348,18 @@ def prompt(payload, st):
         return
     notes = []
     for r in rows:
+        gap = r["kind"] == "accept" and r["finding"].startswith("I")
         if r["kind"] == "accept" and not r["fingerprint"]:
+            where = "interview-review.md `## Gaps`" if gap else "spec-review.md"
             notes.append(
-                f"The user typed `{r['text']}`, but {r['finding']} was not found in artifacts/reviews/{r['slug']}-spec-review.md, "
-                "so the acceptance does not count. Record the finding first, then ask the user to type it again."
+                f"The user typed `{r['text']}`, but {r['finding']} was not found in artifacts/reviews/{r['slug']}-{where}, "
+                "so the acceptance does not count. Record it first, then ask the user to type it again."
+            )
+        elif gap:
+            notes.append(
+                f"The user typed `{r['text']}` for task `{r['slug']}`. In artifacts/reviews/{r['slug']}-interview-review.md set "
+                f"{r['finding']} to `accepted` and add a row under `## Accepted gaps` with this exact user text. "
+                "Do not reword that gap's Area or Gap text afterwards: the acceptance is bound to them."
             )
         elif r["kind"] == "accept":
             notes.append(

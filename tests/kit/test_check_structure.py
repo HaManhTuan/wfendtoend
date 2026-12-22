@@ -31,6 +31,14 @@ def replace(root, rel, old, new):
 CASES = [
     ("unknown rubric id", lambda r: append(r, "skills/review-spec/SKILL.md", "\nSee RQ-FOO.\n"), "rule id RQ-FOO is not defined"),
     ("agent without its rubric", lambda r: replace(r, "agents/plan-reviewer.md", "PL-", "XX-"), "must apply the PL-* rubric"),
+    ("unknown IV id", lambda r: append(r, "skills/discover/SKILL.md", "\nSee IV-FOO.\n"), "rule id IV-FOO is not defined"),  # TC-T6.1
+    ("interview-reviewer without IV rules", lambda r: replace(r, "agents/interview-reviewer.md", "IV-", "XX-"), "must apply the IV-* rubric"),  # TC-T6.2
+    ("RQ-HEADER row removed", lambda r: replace(r, "skills/review-spec/rubrics/requirements.md", "| RQ-HEADER |", "| RQ_HEADER |"), "rule id RQ-HEADER is not defined"),  # TC-T6.6
+    ("grilling loses the drill rule", lambda r: replace(r, "skills/grilling/SKILL.md", "**3 levels**", "a few levels"), "missing phrase '3 levels'"),  # TC-T7.1
+    ("discover loses the interview version", lambda r: replace(r, "skills/discover/SKILL.md", "`Interview: v2`", "the version"), "missing phrase 'Interview: v2'"),  # TC-T7.7
+    ("discover loses the progress line", lambda r: replace(r, "skills/discover/SKILL.md", "— còn: <areas>, premortem, I<n>", "— left"), "missing phrase '— còn: <areas>, premortem, I<n>'"),  # TC-T7.18
+    ("grill-me loses its mode", lambda r: replace(r, "skills/grill-me/SKILL.md", "`- **Mode:** grill-me`", "its mode"), "missing phrase '`- **Mode:** grill-me`'"),  # TC-T7.5
+    ("to-spec skips research lint", lambda r: replace(r, "skills/to-spec/SKILL.md", "<slug> --only research`", "<slug>`"), "missing phrase '--only research`'"),  # TC-T7.5
     ("phase loads an entry skill", lambda r: append(r, "skills/discover/SKILL.md", "\nThen load `wf:feature`.\n"), "wf:feature is loaded by Claude but has disable-model-invocation"),
     ("bare entry name in a skill", lambda r: append(r, "skills/discover/SKILL.md", "\nOffer `prototype` first.\n"), "`prototype` is an entry skill"),
     ("unknown slash", lambda r: append(r, "README.md", "\nType `/wf:nosuch`.\n"), "/wf:nosuch is not a skill"),

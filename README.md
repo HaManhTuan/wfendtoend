@@ -13,7 +13,7 @@ Repo: [HaManhTuan/wfendtoend](https://github.com/HaManhTuan/wfendtoend)
 1. **Cài plugin** một lần trên máy.
 2. Trong repo app: **`/wf:setup`** (một lần / repo — bật gate).
 3. Gõ **`/wf:feature`** (tính năng) · **`/wf:greenfield`** (app mới) · **`/wf:bug`** (lỗi).
-4. **Trả lời grill** (agent hỏi bằng hộp chọn, tối đa 4 câu/lượt).
+4. **Trả lời grill** (agent hỏi bằng hộp chọn, tối đa 4 câu/lượt; mỗi lượt kết thúc bằng dòng `coverage 6/10 — còn: …`). Agent hỏi tiếp tới khi mỗi câu trả lời có người làm, con số và cách xử lý khi lỗi; gõ "đủ" để dừng một nhánh.
 5. Đọc SPEC trong `artifacts/specs/` → **duyệt**. Trước khi hỏi duyệt, agent chạy **lint** và (profile standard/full) **reviewer độc lập**. Trước bước này hook **chặn** mọi lần sửa code.
 6. standard/full: duyệt **DESIGN** (`artifacts/designs/`). Duyệt plan/tickets → agent implement → `dual-review` → `verify` (có bảng acceptance).
 7. Bảo **commit** khi hài lòng (`ship`) — đó là git, chưa phải người dùng có bản.
@@ -89,7 +89,7 @@ claude
 | # | Agent làm | Skill | File để xem |
 |---|-----------|-------|-------------|
 | 1 | Đặt task hiện tại, ghi run-log | `run-log` | `artifacts/.wf/current`, `artifacts/reviews/shop-mvp-run-log.md` |
-| 2 | Phỏng vấn (hộp chọn, ≤4 câu/lượt) | `discover` → `grilling` | `artifacts/research/shop-mvp.md` |
+| 2 | Phỏng vấn tới đủ coverage (hộp chọn, ≤4 câu/lượt) → interview reviewer (standard/full) → bảng tóm tắt bạn xác nhận | `discover` → `grilling`, agent `interview-reviewer` | `artifacts/research/shop-mvp.md`, `artifacts/reviews/shop-mvp-interview-review.md` |
 | 3 | Viết SPEC (profile `full`) → lint → reviewer → **bạn duyệt** | `discover`, `artifact-review` | `artifacts/specs/shop-mvp.md`, `artifacts/reviews/shop-mvp-spec-review.md` |
 | 4 | Khoá scope (trong SPEC) | `lock-scope` | SPEC |
 | 4b | Thiết kế kỹ thuật → **bạn duyệt** | `write-design` + `artifact-review` | `artifacts/designs/shop-mvp.md` |
@@ -117,8 +117,8 @@ Hook chỉ chạy trong repo có thư mục `artifacts/` (do `/wf:setup` tạo).
 | Hook | Khi nào | Làm gì |
 |------|---------|--------|
 | **SessionStart** | mở phiên, resume, `/clear`, sau compact | Nạp router (slash, pipeline, luật) + bảng phase của task hiện tại |
-| **Edit gate** (PreToolUse: Edit/Write/MultiEdit/NotebookEdit) | agent sửa file ngoài `artifacts/`, `docs/adr/`, `GLOSSARY.md` | Chỉ cho qua khi: Q&A đã trả lời (hoặc waiver bạn gõ) **và** SPEC `**Status:** approved` (SPEC v2: lint sạch; standard/full: thêm DESIGN đã duyệt + lint sạch, và spec review còn khớp hash, không blocker mở); hoặc bug note có `## Root cause`; hoặc bạn gõ `skip gate: …` trong phiên này |
-| **Waiver** (UserPromptSubmit) | bạn gõ `skip grill: …` / `skip gate: …` / `accept finding: R<n> …` | Ghi vào `artifacts/.wf/waivers.log`. Agent không được sửa file này |
+| **Edit gate** (PreToolUse: Edit/Write/MultiEdit/NotebookEdit) | agent sửa file ngoài `artifacts/`, `docs/adr/`, `GLOSSARY.md` | Chỉ cho qua khi: Q&A đã trả lời (hoặc waiver bạn gõ; research `- **Interview:** v2` thì phải qua `spec_lint.py <slug> --only research`: đủ area, có pre-mortem, interview review không còn gap mở) **và** SPEC `**Status:** approved` (SPEC v2: lint sạch; standard/full: thêm DESIGN đã duyệt + lint sạch, và spec review còn khớp hash, không blocker mở); hoặc bug note có `## Root cause`; hoặc bạn gõ `skip gate: …` trong phiên này |
+| **Waiver** (UserPromptSubmit) | bạn gõ `skip grill: …` / `skip gate: …` / `accept finding: R<n> …` / `accept finding: I<n> …` | Ghi vào `artifacts/.wf/waivers.log`. Agent không được sửa file này |
 | **Done gate** (Stop) | agent nói "xong / done / fixed…" mà code mới hơn file verify | Bắt agent quay lại `verify` (một lần, không lặp) |
 
 Lối thoát cho sửa vặt (typo): gõ `skip gate: sửa typo footer`.
@@ -150,6 +150,20 @@ Giới hạn đã biết: hook không chặn ghi file qua shell (`echo > file` t
 
 Các skill phase (`discover`, `write-plan`, `implement`, `ship`…) và primitive (`tdd`, `verify`, `run-log`…) do agent tự nạp khi tới bước — bạn không cần gõ.
 
+## Phỏng vấn v2 (research `- **Interview:** v2`)
+
+| Profile | Area bắt buộc | Thêm |
+|---------|---------------|------|
+| `lite` | problem, flows, rules, edge, scope, constraints (6) | — |
+| `standard` / `full` | 10 area: thêm roles, data, screens, nfr | pre-mortem + interview review |
+
+- Trước câu hỏi đầu, agent đọc code, artifacts, `GLOSSARY.md` và ghi vào `## Known from context` (kèm `path:line`). Điều đã ghi ở đó thì agent chỉ hỏi để xác nhận.
+- Chỉ 2 câu hỏi mở (vấn đề và pre-mortem), có câu trả lời mẫu. Còn lại là hộp chọn; "(Recommended)" chỉ khi có căn cứ kỹ thuật (code, chuẩn, số đo), không bao giờ cho câu hỏi nghiệp vụ.
+- Area không áp dụng: bạn chọn trong câu "area nào KHÔNG áp dụng?" (`n.a.`). Area muốn quyết sau: `defer`; SPEC sẽ có dòng Open questions `(area: <key>) | yes`, nên chưa duyệt được tới khi trả lời.
+- Lint (`spec_lint.py <slug> --only research`) chặn khi thiếu area, thiếu pre-mortem, interview review thiếu hoặc còn gap mở. `skip grill: …` do bạn gõ thì bỏ qua các luật này.
+- `grill-me` (quyết định không phải code) dùng cùng cách hỏi nhưng không có gate coverage (`- **Mode:** grill-me`).
+- Research cũ (không có dòng `Interview: v2`) vẫn theo gate cũ. SPEC mới có `- **Interview:** v2` thì research cũng phải là v2.
+
 ## SPEC, DESIGN, PLAN chuẩn (template v2)
 
 Template theo chuẩn: SPEC theo ISO/IEC/IEEE 29148, DESIGN là design doc / arc42 với sơ đồ C4 và sequence (Mermaid), ADR theo MADR. Ví dụ mẫu: `templates/examples/` (profile standard nên không có các mục chỉ dành cho full) (tính năng mời thành viên, profile standard).
@@ -168,11 +182,12 @@ SPEC v2 có: use case (luồng chính, luồng phụ, luồng lỗi), FR có pri
 
 | Agent | Góc nhìn | Rubric | Skill |
 |-------|----------|--------|-------|
+| `interview-reviewer` | BA không dự phỏng vấn: Q&A đã đủ sâu chưa, area gắn đúng chưa, n.a. có phải bạn chọn không (chạy một lần, trước bảng tóm tắt) | `IV-*` (BABOK elicitation) | — |
 | `requirements-reviewer` | BA/requirements engineer không dự phỏng vấn: so SPEC với Q&A | `RQ-*` (ISO 29148) | `domain-modeling` |
 | `design-reviewer` | kiến trúc sư trực on-call: DESIGN có đáp ứng SPEC, an toàn, hợp codebase | `DS-*` (arc42, ISO 25010, OWASP ASVS, STRIDE) | `codebase-design` |
 | `plan-reviewer` | tech lead giao hàng: thứ tự, truy vết tới test, kích thước | `PL-*` (traceability, INVEST, TDD) | `risk-assess`, `tdd` |
 
-Rubric nằm trong `skills/review-spec/rubrics/`. Mỗi finding ghi id luật, bằng chứng (Q-id hoặc số dòng) và mức độ blocker / major / minor. Câu hỏi chỉ bạn trả lời được thì agent hỏi lại bạn, không tự đoán. Muốn giữ nguyên một blocker thì chính bạn gõ `accept finding: R3 <lý do>`.
+Rubric nằm trong `skills/review-spec/rubrics/`. Mỗi finding ghi id luật, bằng chứng (Q-id hoặc số dòng) và mức độ blocker / major / minor. Câu hỏi chỉ bạn trả lời được thì agent hỏi lại bạn, không tự đoán. Muốn giữ nguyên một blocker thì chính bạn gõ `accept finding: R3 <lý do>`; với gap của interview review thì gõ `accept finding: I2 <lý do>`. Agent tự ghi `accepted` thì không được tính.
 
 Artifact cũ (không có dòng `Template: v2`) vẫn dùng luật gate cũ.
 
@@ -191,7 +206,7 @@ Template SPEC/PLAN/… nằm trong plugin, không copy vào repo app.
 ## Nguyên tắc cứng
 
 1. Không code trước discover + SPEC được duyệt, lint sạch (và DESIGN + review với standard/full) — hook chặn.
-2. Không giả định ngầm: research có **Q&A log** hoặc **Waiver**.
+2. Không giả định ngầm: research có **Q&A log** (v2: đủ area theo profile, câu trả lời của bạn nằm nguyên văn ở `**User:**`) hoặc **Waiver**.
 3. Không nói "xong" khi chưa có verify (exit code + bảng acceptance).
 4. Ship là git. Release là người dùng.
 5. Một slice dọc một lần; tidy chỉ khi xanh.
@@ -224,9 +239,9 @@ bash scripts/check-kit.sh      # validate plugin, frontmatter, chuỗi gọi ski
 |------|---------|
 | `.claude-plugin/` | `plugin.json` (plugin `wf`) + `marketplace.json` (`wfendtoend`) |
 | `skills/` | 46 skill: entry (`/wf:…`), phase, primitive |
-| `agents/` | `standards-reviewer`, `spec-reviewer` cho `dual-review`; `requirements-reviewer`, `design-reviewer`, `plan-reviewer` cho `artifact-review` |
+| `agents/` | `standards-reviewer`, `spec-reviewer` cho `dual-review`; `requirements-reviewer`, `design-reviewer`, `plan-reviewer` cho `artifact-review`; `interview-reviewer` cho `discover` |
 | `hooks/` | `hooks.json`, `wf_hook.py`, `router.md` (≤ 6000 ký tự) |
-| `templates/` | SPEC, DESIGN, PLAN, TICKETS, ADR, SPEC-REVIEW (v2), VERIFY, BUG, …; `examples/` là ví dụ mẫu |
+| `templates/` | SPEC, DESIGN, PLAN, TICKETS, ADR, SPEC-REVIEW (v2), RESEARCH và INTERVIEW-REVIEW (interview v2), VERIFY, BUG, …; `examples/` là ví dụ mẫu |
 | `scripts/` | `spec_lint.py`, `check-kit.sh`, `setup-project.sh`, `migrate-from-cursor.sh`, `gen-legacy-hashes.sh`, `new-worktree.sh` |
 | `tests/` | test hook, test lint (Python unittest), test setup, test migrate |
 

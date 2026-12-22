@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """spec_lint — structure and traceability lint for wf v2 artifacts.
 
-  spec_lint.py <slug> [--only spec,design,plan,tickets] [--artifacts DIR]
+  spec_lint.py <slug> [--only research,spec,design,plan,tickets] [--artifacts DIR]
   spec_lint.py <slug> --hash [--artifacts DIR]       # content hashes for the spec review file
   spec_lint.py --check-templates DIR                 # template headings == SECTIONS table
 
-Exit 0 clean, 1 findings, 2 usage error. Only files with `- **Template:** v2` are linted.
+Exit 0 clean, 1 findings, 2 usage error. Only files with `- **Template:** v2` are linted;
+research files only with `- **Interview:** v2` (they are never hashed).
 Findings: `path:line [rule] message`. Python 3 stdlib only.
 
 This checks that an artifact is complete and traceable (sections filled, ids resolve,
@@ -14,13 +15,14 @@ whether a requirement is wise — that is the reviewer agents' and the approver'
 """
 
 import hashlib
+import json
 import pathlib
 import re
 import subprocess
 import sys
 
-KINDS = ("spec", "design", "plan", "tickets")
-DIRS = {"spec": "specs", "design": "designs", "plan": "plans", "tickets": "tickets"}
+KINDS = ("research", "spec", "design", "plan", "tickets")
+DIRS = {"research": "research", "spec": "specs", "design": "designs", "plan": "plans", "tickets": "tickets"}
 TEMPLATE_FILES = {"spec": "SPEC.md", "design": "DESIGN.md", "plan": "PLAN.md", "tickets": "TICKETS.md"}
 PROFILES = {"lite": "L", "standard": "S", "full": "F"}
 
@@ -128,6 +130,32 @@ RULES = {
     "ticket-cover": "an FR is covered by no ticket",
 }
 
+# Research (interview v2) rules — separate from RULES, which the worked example mutates one by one.
+RESEARCH_RULES = {
+    "research-header": "research header: Slug, `Interview: v2`, a known Mode (and, for discover, a known Profile)",
+    "research-context": "`## Known from context` is empty (facts with path:line, or `greenfield: no code yet`)",
+    "qa-area": "a Q&A entry has no `**Area:**` line, or names an unknown area",
+    "qa-user": "a Q&A entry has no `**User:**` line with the user's reply",
+    "qa-heading": "a `###` heading in the Q&A log is not `### Q<n>.`, or a Q number is used twice",
+    "coverage": "a required area of the profile has no answered Q (discover mode)",
+    "premortem": "standard/full discover research has no answered `premortem` Q",
+    "na-area": "an n.a. / defer answer carries more than one area",
+    "profile-match": "the research profile differs from the SPEC profile",
+    "mode": "a task with a SPEC needs `**Mode:** discover` in its research",
+    "interview-review": "standard/full discover research needs `<slug>-interview-review.md` with every gap closed or user-accepted",
+    "defer-open": "a deferred area has no SPEC Open questions row naming it `(area: <key>)` with Blocks = yes",
+    "interview-version": "the SPEC says `- **Interview:** v2` but the research is not v2",
+}
+
+AREAS = ("problem", "roles", "flows", "rules", "data", "screens", "edge", "nfr", "scope", "constraints", "premortem")
+MODES = ("discover", "grill-me", "cited", "evidence")
+REQUIRED_AREAS = {
+    "lite": ("problem", "flows", "rules", "edge", "scope", "constraints"),
+    "standard": AREAS[:-1],
+    "full": AREAS[:-1],
+}
+ANSWER_TOKEN_RE = re.compile(r"^`?(n\.a\.|defer)(?![\w])", re.IGNORECASE)
+
 ID_RE = re.compile(r"\b(?:AC-FR\d+\.\d+|UC\d+|FR\d+|BR\d+|NFR\d+|SCR\d+|EC\d+)\b")
 HTML_TAGS = {"br", "b", "i", "u", "em", "strong", "sub", "sup", "kbd", "code", "details", "summary", "small"}
 PLACEHOLDER_RE = re.compile(r"<(/?)([A-Za-z][^<>\n]{0,120})>|\b(TBD|TODO|FIXME)\b")
@@ -162,6 +190,18 @@ def header_value(text, key):
 
 def is_v2(text):
     return (header_value(text, "Template") or "").lower() == "v2"
+
+
+def interview_v2(text):
+    return (header_value(text, "Interview") or "").lower() == "v2"
+
+
+def answer_kind(answer):
+    """`na` / `defer` when the answer starts with that token (BR13), else `answer`."""
+    m = ANSWER_TOKEN_RE.match(answer.strip())
+    if not m:
+        return "answer"
+    return "na" if m.group(1).lower() == "n.a." else "defer"
 
 
 def heading_name(raw):
@@ -431,6 +471,295 @@ def check_open_questions(doc):
         for no, cells in rows:
             if clean(cell(cells, bi)).lower().startswith("yes"):
                 out.append(doc.finding(no, "open-question", "a question still blocks the next phase: answer it or record a waiver"))
+    return out
+
+
+# ---------------------------------------------------------------- research
+
+
+QA_LINE_RE = re.compile(r"^\s*\*\*(Area|User|A):\*\*[ \t]*(.*)$")
+
+
+class QA:
+    def __init__(self, qid, no):
+        self.id, self.no = qid, no
+        self.areas, self.area_no = None, no
+        self.user, self.user_no = None, no
+        self.answer, self.answer_no = None, no
+
+    @property
+    def answered(self):
+        return self.answer is not None and not empty_value(self.answer)
+
+    @property
+    def kind(self):
+        return answer_kind(self.answer or "")
+
+
+class Research:
+    def __init__(self, doc):
+        self.doc = doc
+        self.mode = (header_value(doc.text, "Mode") or "").lower()
+        self.profile = first_word(header_value(doc.text, "Profile"))
+        self.qas = []
+
+
+def parse_research(doc):
+    rs = Research(doc)
+    for qid, (no, block) in subsections(doc.body("Q&A log"), "Q").items():
+        if qid.endswith("#dup"):
+            continue
+        qa = QA(qid, no)
+        cut = next((i for i, (_, l) in enumerate(block) if l.startswith("###")), len(block))
+        block = block[:cut]  # a malformed `###` heading ends the block; check_research reports it
+        for idx, (lno, line) in enumerate(block):
+            m = QA_LINE_RE.match(line)
+            if not m:
+                continue
+            key, value = m.group(1), m.group(2).strip()
+            if not value:  # value on the next non-empty line
+                for _, l2 in block[idx + 1:]:
+                    if l2.strip():
+                        value = "" if QA_LINE_RE.match(l2) or l2.startswith("#") else l2.strip()
+                        break
+            if key == "Area":
+                qa.areas, qa.area_no = [a.strip().strip("`").lower() for a in value.split(",") if a.strip()], lno
+            elif key == "User":
+                qa.user, qa.user_no = value, lno
+            else:
+                qa.answer, qa.answer_no = value, lno
+        rs.qas.append(qa)
+    rs.qas.sort(key=lambda q: int(q.id[1:]))
+    return rs
+
+
+def check_research(doc, slug):
+    out = []
+    if (header_value(doc.text, "Slug") or "") != slug:
+        out.append(doc.finding(1, "research-header", f"`- **Slug:** {slug}` missing or different"))
+    rs = parse_research(doc)
+    if rs.mode not in MODES:
+        out.append(doc.finding(1, "research-header", "`- **Mode:**` must be " + ", ".join(MODES)))
+    context = [(no, l) for no, l in meaningful(doc.body("Known from context")) if not list(placeholders([(no, l)]))]
+    if not context:
+        out.append(doc.finding(doc.line_of("Known from context"), "research-context",
+                               "`## Known from context` is empty: facts with path:line, or `greenfield: no code yet`"))
+    seen = set()
+    for no, line in doc.body("Q&A log"):
+        if not line.startswith("###"):
+            continue
+        m = re.match(r"^###[ \t]+Q(\d+)\.", line)
+        if not m:
+            out.append(doc.finding(no, "qa-heading", f"`{line.strip()[:60]}` is not a Q heading: use `### Q<n>. <question>`"))
+        elif m.group(1) in seen:
+            out.append(doc.finding(no, "qa-heading", f"Q{m.group(1)} is used twice: number Q entries uniquely"))
+        else:
+            seen.add(m.group(1))
+    for qa in rs.qas:
+        if not qa.areas:
+            out.append(doc.finding(qa.no, "qa-area", f"{qa.id} has no area (`**Area:** <key>`)"))
+        else:
+            for a in qa.areas:
+                if a not in AREAS:
+                    out.append(doc.finding(qa.area_no, "qa-area", f"{qa.id}: unknown area `{a}` (use {', '.join(AREAS)})"))
+        if qa.user is None or empty_value(qa.user):
+            out.append(doc.finding(qa.no, "qa-user", f"{qa.id} has no User line (`**User:**` with the user's reply)"))
+    art = doc.path.parent.parent
+    spec_path = art / DIRS["spec"] / f"{slug}.md"
+    if spec_path.is_file() and rs.mode != "discover":
+        out.append(doc.finding(1, "mode", f"a task with a SPEC needs Mode discover (research says `{rs.mode or 'nothing'}`)"))
+    if rs.mode != "discover":
+        return out, rs
+    if rs.profile not in REQUIRED_AREAS:
+        out.append(doc.finding(1, "research-header", "profile missing or unknown: `- **Profile:** lite | standard | full`"))
+    else:
+        spec_text = spec_path.read_text(encoding="utf-8", errors="replace") if spec_path.is_file() else ""
+        spec_profile = first_word(header_value(spec_text, "Profile"))
+        if spec_profile and spec_profile != rs.profile:
+            out.append(doc.finding(1, "profile-match", f"research profile {rs.profile} ≠ SPEC profile {spec_profile}"))
+    for qa in rs.qas:
+        if qa.answered and qa.kind != "answer" and len(qa.areas or []) > 1:
+            out.append(doc.finding(qa.area_no or qa.no, "na-area",
+                                   f"{qa.id}: an n.a. / defer answer must carry exactly one area (has {', '.join(qa.areas)})"))
+    if rs.profile not in REQUIRED_AREAS or waiver_typed(art, slug):
+        return out, rs
+    covered = {a for qa in rs.qas if qa.answered for a in (qa.areas or [])}
+    missing = [a for a in REQUIRED_AREAS[rs.profile] if a not in covered]
+    if missing:
+        out.append(doc.finding(doc.line_of("Q&A log"), "coverage", "area not covered: " + ", ".join(missing)))
+    if rs.profile != "lite" and "premortem" not in covered:
+        out.append(doc.finding(doc.line_of("Q&A log"), "premortem",
+                               "pre-mortem missing: ask the user why this would fail in 3 months (`**Area:** premortem`)"))
+    return out, rs
+
+
+def first_word(value):
+    words = (value or "").lower().split()
+    return words[0].strip("`—-") if words else ""
+
+
+def _norm(text):
+    return re.sub(r"\s+", " ", text.strip().strip("`")).lower()
+
+
+def fingerprint(a, b):
+    """Binds a user's acceptance to one finding: R = rule|finding, I = area|gap. Rewording breaks it on purpose."""
+    text = re.sub(r"\s+", " ", f"{a}|{b}").strip().casefold()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def log_rows(art_dir):
+    """Rows of artifacts/.wf/waivers.log (written only from text the user typed)."""
+    try:
+        log = (pathlib.Path(art_dir) / ".wf" / "waivers.log").read_text(encoding="utf-8", errors="replace")
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return []
+    rows = []
+    for line in log.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def accepted_typed(art_dir, slug, finding, fp):
+    """True when the user typed `accept finding: <finding> …` for this slug while the finding read as it does now."""
+    return bool(fp) and any(
+        r.get("kind") == "accept" and r.get("slug") == slug and r.get("finding") == finding and r.get("fingerprint") == fp
+        for r in log_rows(art_dir)
+    )
+
+
+def waiver_typed(art_dir, slug):
+    """True when the `## Waiver` User text of the research matches a `skip grill:` the user typed (waivers.log)."""
+    art = pathlib.Path(art_dir)
+    try:
+        text = (art / "research" / f"{slug}.md").read_text(encoding="utf-8", errors="replace")
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return False
+    m = re.search(r"^##[ \t]+Waiver[ \t]*$", text, re.MULTILINE)
+    if not m:
+        return False
+    rest = text[m.end():]
+    nxt = re.search(r"^## ", rest, re.MULTILINE)
+    body = rest[: nxt.start()] if nxt else rest
+    m = re.search(r"\*\*User text:\*\*[ \t]*(.+)", body)
+    if not m:
+        return False
+    claimed = m.group(1).strip().strip("`").strip()
+    if not claimed or claimed.startswith("<") or claimed.startswith("_(") or claimed.lower() in {"tbd", "todo", "n/a"}:
+        return False
+    return any(r.get("kind") == "grill" and _norm(str(r.get("text", ""))) == _norm(claimed) for r in log_rows(art))
+
+
+def needs_interview_review(art_dir, slug, rs):
+    """BR11, BR12: standard/full discover research without a typed waiver."""
+    return rs.mode == "discover" and rs.profile in ("standard", "full") and not waiver_typed(art_dir, slug)
+
+
+def deferred_areas(rs):
+    """BR9: areas whose latest answered Q (by number) is a `defer` answer."""
+    latest = {}
+    for qa in rs.qas:  # sorted by number
+        if qa.answered:
+            for a in qa.areas or []:
+                latest[a] = qa
+    return [(a, qa) for a, qa in latest.items() if qa.kind == "defer"]
+
+
+def check_spec_interview(spec_doc, rs, art_dir, slug):
+    """FR19 (defer-open) and FR20 (interview-version): spec-kind checks that read the research."""
+    out = []
+    if interview_v2(spec_doc.text) and rs is None:
+        no = next((i for i, l in enumerate(spec_doc.lines, 1) if l.startswith("- **Interview:**")), 1)
+        out.append(spec_doc.finding(no, "interview-version",
+                                    f"the SPEC says `Interview: v2` but artifacts/research/{slug}.md is not v2: convert it "
+                                    "(`- **Interview:** v2`, Area/User lines, Known from context) and ask the missing areas"))
+    if rs is None or rs.mode != "discover" or waiver_typed(art_dir, slug):
+        return out
+    blocking = []
+    for headers, rows in tables(spec_doc.body("Open questions")):
+        bi = col(headers, "blocks")
+        if bi is None:
+            continue
+        for _, cells in rows:
+            if clean(cell(cells, bi)).lower().startswith("yes"):
+                blocking.append(" ".join(cells).lower())
+    for area, qa in deferred_areas(rs):
+        if not any(re.search(r"\(area:\s*" + re.escape(area) + r"\s*\)", row) for row in blocking):
+            out.append(spec_doc.finding(spec_doc.line_of("Open questions"), "defer-open",
+                                        f"deferred area {area} ({qa.id}) has no blocking open question: add "
+                                        f"`| <question> (area: {area}) | yes | <owner> |`"))
+    return out
+
+
+def doc_at(path):
+    text = path.read_text(encoding="utf-8", errors="replace")
+    try:
+        display = path.resolve().relative_to(pathlib.Path.cwd().resolve()).as_posix()
+    except ValueError:
+        display = path.as_posix()
+    return Doc(path, text, display)
+
+
+def check_interview_review(art_dir, slug, rs):
+    """FR14, FR18, BR7, BR10, BR15: the interview review file of a standard/full discover research."""
+    rdoc = rs.doc
+    path = pathlib.Path(art_dir) / "reviews" / f"{slug}-interview-review.md"
+    if not path.is_file():
+        return [rdoc.finding(rdoc.line_of("Q&A log"), "interview-review",
+                             f"interview review missing: artifacts/reviews/{slug}-interview-review.md — run the "
+                             "`interview-reviewer` agent once every area is covered")]
+    doc, out = doc_at(path), []
+    qnos = {int(q.id[1:]) for q in rs.qas}
+    m = re.fullmatch(r"Q(\d+)", (header_value(doc.text, "Last Q at review") or "").strip())
+    last = int(m.group(1)) if m else None
+    if last is None:
+        out.append(doc.finding(1, "interview-review", "`- **Last Q at review:** Q<n>` missing"))
+    elif last not in qnos:
+        out.append(doc.finding(1, "interview-review", f"Last Q at review Q{last} is not in the research Q&A log"))
+    output = "\n".join(l for _, l in doc.body("Reviewer output"))
+    read = re.search(r"Last Q read:\s*Q(\d+)", output)
+    if not read:
+        out.append(doc.finding(doc.line_of("Reviewer output"), "interview-review",
+                               "`## Reviewer output` has no `Last Q read: Q<n>` line: paste the reviewer's reply verbatim"))
+    elif last is not None and int(read.group(1)) != last:
+        out.append(doc.finding(1, "interview-review",
+                               f"Last Q at review Q{last} differs from the reviewer's `Last Q read: Q{read.group(1)}`"))
+    gaps = {}
+    found = tables(doc.body("Gaps"))
+    if found:
+        head, rows = found[0]
+        for no, cells in rows:
+            row = {h: clean(c) for h, c in zip(head, cells)}
+            gid = row.get("id", "").upper()
+            if gid:
+                gaps.setdefault(gid, (no, row))
+    for gid in sorted(set(re.findall(r"\bI\d+\b", output)) - set(gaps), key=lambda g: int(g[1:])):
+        out.append(doc.finding(doc.line_of("Reviewer output"), "interview-review", f"{gid} from the reviewer has no row in `## Gaps`"))
+    for gid, (no, row) in sorted(gaps.items(), key=lambda kv: kv[1][0]):
+        status = row.get("status", "").strip("*_ ").lower()
+        label = f"{gid} ({row.get('area', '')}: {row.get('gap', '')[:60]})"
+        if status == "closed":
+            cm = re.fullmatch(r"Q(\d+)", row.get("closed by", "").strip())
+            if not cm:
+                out.append(doc.finding(no, "interview-review", f"{label} is closed without a `Q<n>` in Closed by"))
+            elif int(cm.group(1)) not in qnos:
+                out.append(doc.finding(no, "interview-review", f"{gid} closed by a missing Q{cm.group(1)}"))
+            elif last is not None and int(cm.group(1)) <= last:
+                out.append(doc.finding(no, "interview-review",
+                                       f"{gid} closed by Q{cm.group(1)}, which is not after Q{last} (Last Q at review)"))
+        elif status == "accepted":
+            if not accepted_typed(art_dir, slug, gid, fingerprint(row.get("area", ""), row.get("gap", ""))):
+                out.append(doc.finding(no, "interview-review",
+                                       f"{label} is marked accepted, but the user never typed `accept finding: {gid} <reason>` "
+                                       "for this Area and Gap"))
+        else:
+            out.append(doc.finding(no, "interview-review",
+                                   f"{label} is open: ask its question as a new Q, or the user types `accept finding: {gid} <reason>`"))
     return out
 
 
@@ -715,7 +1044,7 @@ def load(art_dir, kind, slug):
     if not path.is_file():
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
-    if not is_v2(text):
+    if not (interview_v2(text) if kind == "research" else is_v2(text)):
         return None
     try:
         display = path.resolve().relative_to(pathlib.Path.cwd().resolve()).as_posix()
@@ -727,11 +1056,17 @@ def load(art_dir, kind, slug):
 def lint(art_dir, slug, kinds=KINDS):
     """All findings for the v2 artifacts of `slug` under `art_dir` (an `artifacts/` directory)."""
     docs = {k: load(art_dir, k, slug) for k in KINDS}
-    findings, sp, ticket_ids = [], None, None
+    findings, sp, ticket_ids, rs = [], None, None, None
+    if docs["research"]:
+        f, rs = check_research(docs["research"], slug)
+        if "research" in kinds:
+            findings += f
+        if ("research" in kinds or ("spec" in kinds and docs["spec"])) and needs_interview_review(art_dir, slug, rs):
+            findings += check_interview_review(art_dir, slug, rs)  # once, whichever kinds ask (FR14, FR18)
     if docs["spec"]:
         f, sp = check_spec(docs["spec"], slug)
         if "spec" in kinds:
-            findings += f
+            findings += f + check_spec_interview(docs["spec"], rs, art_dir, slug)
     if docs["tickets"]:
         f, ticket_ids = check_tickets(docs["tickets"], slug, sp)
         if "tickets" in kinds:
@@ -822,6 +1157,8 @@ def main(argv):
     if want_hash:
         print("| Artifact | Content sha256 |\n|----------|----------------|")
         for k in kinds:
+            if k == "research":
+                continue  # research is linted, never hashed
             p = art / DIRS[k] / f"{slug}.md"
             if p.is_file():
                 print(f"| artifacts/{DIRS[k]}/{slug}.md | {content_hash(p.read_text(encoding='utf-8'))} |")
