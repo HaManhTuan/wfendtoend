@@ -3,7 +3,7 @@
 - **Slug:** `pro-templates` (also covers `claude-native`)
 - **Verify:** `artifacts/reviews/pro-templates-verify.md`, `artifacts/reviews/claude-native-verify.md`
 - **Verify SHA:** `3feb198` (check-kit ok in CI mode; round-3 fixes on top of `65f0df6`)
-- **Status:** ready
+- **Status:** released
 - **Audience:** Claude Code users who install `wf@wfendtoend` from GitHub `HaManhTuan/wfendtoend`
 - **Version or tag:** `v2.0.1` (`.claude-plugin/plugin.json` version 2.0.1), tagged on `main` after the merge
 
@@ -11,7 +11,7 @@
 
 Users receive it only when the default branch (`main`) carries this commit: the marketplace installs from the repo's default branch. Until the branch is merged, this release is **ready**, not released.
 
-- **PR:** see Deploy
+- **PR:** https://github.com/HaManhTuan/wfendtoend/pull/1 — merged as `103b2d9`
 
 ## Changelog
 
@@ -45,8 +45,8 @@ Users: `/plugin uninstall wf@wfendtoend` (hooks stop; `artifacts/` is untouched)
 |---------|------|------|-------|
 | `git push -u origin feat/claude-plugin-v2` | see run log | 2026-12-05 | GitHub |
 | `git tag -a v2.0.0` + `git push origin v2.0.0` (on `aab3d1a`, superseded) | 0 | 2026-12-05 | GitHub |
-| `git push origin feat/claude-plugin-v2` + `gh pr create --base main` | see run log | 2026-12-05 | GitHub |
-| `git tag -a v2.0.1 <merge commit>` + `git push origin v2.0.1` | pending merge | — | GitHub |
+| `git push origin feat/claude-plugin-v2` + `gh pr create --base main` | 0 (CI green on push and PR) | 2026-12-05 | GitHub |
+| `git tag -a v2.0.1 103b2d9` + `git push origin v2.0.1` | 0 | 2026-12-05 | GitHub |
 
 ## How we will know it worked
 
@@ -65,4 +65,4 @@ none (both SPECs). Hooks run locally and fail open; migrate deletes only hash-ma
 
 - **Name:** tuanhm
 - **When:** 2026-12-05
-- **Statement:** chose "Push + tag v2.0.0" for SHA 65f0df6; after round 3 said "2,3 làm như nào hợp lý là được" → keep `v2.0.0`, release as 2.0.1 via PR. Status stays `ready` until merged to `main`.
+- **Statement:** chose "Push + tag v2.0.0" for SHA 65f0df6; after round 3 said "2,3 làm như nào hợp lý là được" → keep `v2.0.0`, release as 2.0.1 via PR. Status stays `ready` until merged to `main`. Merged by tuanhm ("Đã merge MR", 2026-12-05) → `released`.

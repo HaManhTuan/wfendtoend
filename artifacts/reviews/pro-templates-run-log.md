@@ -102,3 +102,9 @@ The status table is updated in place (one row per phase). **Entries are append-o
 - **Entry command:** _(implicit — user said “duyệt a. 2,3 làm như nào hợp lý là được”)_
 - **Skill:** `release`
 - **Outcome:** Amendment A2 approved. Version 2.0.1; `v2.0.0` tag kept (superseded, never on `main`). Branch pushed, PR to `main` opened; `v2.0.1` to be tagged on the merge commit.
+
+### 2026-12-05T13:30:00+07:00 — 2.0.1 released
+
+- **Entry command:** _(implicit — user said “ok. Đã merge MR”)_
+- **Skill:** `release`
+- **Outcome:** PR #1 merged as `103b2d9`; `v2.0.1` tagged on it and pushed; release record set to released.
