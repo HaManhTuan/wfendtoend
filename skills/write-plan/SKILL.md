@@ -7,7 +7,7 @@ description: >-
 
 # Write plan
 
-Read the SPEC, the DESIGN (standard/full), research and the scope. Write `artifacts/plans/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/PLAN.md` (v2). Depth to aim for: `${CLAUDE_PLUGIN_ROOT}/templates/examples/plans/team-invites.md`. A v1 SPEC (no `Template: v2`) may keep the old plan shape.
+Read the SPEC, the DESIGN (standard/full), research and the scope. Write `artifacts/plans/<slug>.md` (v2) from the skeleton `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --scaffold plan` prints (it takes the profile from the SPEC). Unsure how deep a section goes? Read only that section of `${CLAUDE_PLUGIN_ROOT}/templates/examples/plans/team-invites.md` (Grep `^## ` for its lines), not the whole file. A v1 SPEC (no `Template: v2`) may keep the old plan shape.
 
 ## Required content
 

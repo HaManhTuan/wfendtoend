@@ -10,7 +10,8 @@
 
 <!--
 Written by the artifact-review procedure (wf:artifact-review), never by hand-waving. The edit gate parses
-`## Reviewed artifacts` and `## Findings` — keep both tables' columns exactly as below.
+`## Reviewed artifacts` and every findings table — keep the columns exactly as below, no blank line inside
+a table, and keep the Findings header even when nothing was found: an unreadable review keeps the gate closed.
 
 Reviewed artifacts: after the last fix of this round run
   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --hash --only <kinds reviewed this round>

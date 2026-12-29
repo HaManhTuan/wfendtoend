@@ -11,7 +11,7 @@ description: >-
 
 - Approved SPEC (or explicit user override); for a v2 standard/full SPEC also an approved DESIGN and a current spec review with no open blocker (the edit gate enforces this)
 - `artifacts/plans/<slug>.md` and/or `artifacts/tickets/<slug>.md`
-- `artifacts/research/<slug>.md` contains a **Q&A log** or **Waiver** section
+- `artifacts/research/<slug>.md` contains a **Q&A log**, **Confirmed from chat** or **Waiver** section
 - `artifacts/reviews/<slug>-run-log.md` has a discover / grill-me / to-spec entry (or waiver entry)
 
 If research/run-log gate fails → **stop**. Tell the user to run `/wf:feature` (discover) or type an explicit `skip grill: …` waiver. Do not invent Q&A after the fact.
@@ -26,7 +26,7 @@ Append **`run-log`**: skill `implement`, Entry command if any.
 
 For each ready ticket (or plan step):
 
-1. State the slice, its **Covers** ids and its acceptance criteria.
+1. Read only this ticket's block (`### T<n>`) and, in the SPEC and DESIGN, the rows and flows for its **Covers** ids (Grep the ids). Do not re-read whole artifacts per ticket. State the slice, its **Covers** ids and its acceptance criteria.
 2. Invoke **`tdd`** for behavior changes, starting from the ticket's **Test cases** table (`TC-T<n>.<m>`): each case becomes a failing test first (see `tdd` for static-FE alternative checks). Follow the DESIGN contracts and flows; a deviation is a DESIGN change the user approves.
 3. Keep the diff scoped to that slice; use `codebase-design` at seams.
 4. When green, optional **`tidy-refactor`** before the next ticket.

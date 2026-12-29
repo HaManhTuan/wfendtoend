@@ -101,7 +101,7 @@ Source: Q-id from the research Q&A, a stakeholder, a BR, or a document. Use case
 | ID | Requirement | Priority | Source | Use case |
 |----|-------------|----------|--------|----------|
 | FR1 | `<The system shall …>` | Must | `<Q3>` | UC1 |
-| FR2 | `<The system shall …>` | Should | `<Q5, BR1>` | UC1 |
+| FR2 | `<The system shall …>` | Should | `<Q5>` | UC1 |
 
 ## Acceptance criteria [L S F]
 

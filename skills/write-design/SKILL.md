@@ -17,7 +17,7 @@ Profile `lite` has no DESIGN: go straight to `wf:write-plan`.
 
 ## Write
 
-`artifacts/designs/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/DESIGN.md`. Depth to aim for: `${CLAUDE_PLUGIN_ROOT}/templates/examples/designs/team-invites.md`.
+`artifacts/designs/<slug>.md` from the skeleton `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --scaffold design` prints (it takes the profile from the SPEC). Unsure how deep a section goes? Read only that section of `${CLAUDE_PLUGIN_ROOT}/templates/examples/designs/team-invites.md` (Grep `^## ` for its lines), not the whole file.
 
 - **Design drivers:** every Must FR, every NFR, the hard BRs and constraints, each with the design response.
 - **Key flows:** one Mermaid `sequenceDiagram` per use case behind a Must FR, with the error branch (`alt`).

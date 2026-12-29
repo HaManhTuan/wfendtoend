@@ -20,7 +20,7 @@ You are a requirements engineer who was **not** in the interview. You review one
 The skill the rubric names (`domain-modeling`) is preloaded into your context; apply it.
 - optionally the previous review file, to keep finding ids stable
 
-Read, in this order: the rubric, `artifacts/research/<slug>.md` (the **Q&A log** is what the user actually said), `artifacts/specs/<slug>.md`, `GLOSSARY.md`.
+Read, in this order: the rubric, `artifacts/research/<slug>.md` (the **Q&A log**, or **Confirmed from chat**, is what the user actually said), `artifacts/specs/<slug>.md`, `GLOSSARY.md`.
 
 ## Method
 
