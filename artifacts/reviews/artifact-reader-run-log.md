@@ -11,7 +11,7 @@
 | implement | `tdd` | | done | |
 | verify | `verify` | | done | |
 | ship | `ship` | | done | PR #3, merged by the user as `5c85c37` |
-| release | `release` | `/wf:release` | doing | 2.1.0 ready, waiting for merge and sign-off |
+| release | `release` | `/wf:release` | done | 2.1.0 released, tag `v2.1.0` on `6404e27` |
 
 ## Entries
 
@@ -35,3 +35,10 @@
 - **Skill:** `verify`
 - **Outcome:** release tree checked, all steps exit 0. Merge, tag and sign-off are still open.
 - **Artifacts:** `artifacts/reviews/artifact-reader-verify.md`
+
+### 2026-12-29T16:11:06+07:00 — release
+
+- **Entry command:** _(implicit — owner confirmed the release)_
+- **Skill:** `release`
+- **Outcome:** PR #4 merged, tag `v2.1.0` points at the merge commit, CI on `main` green. The tagged hook denied a draft SPEC in a throwaway repo. Owner signed. An installed copy has not been updated yet.
+- **Artifacts:** `artifacts/reviews/artifact-reader-release.md`
