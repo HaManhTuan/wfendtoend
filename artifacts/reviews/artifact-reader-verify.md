@@ -6,6 +6,12 @@
 - **Status:** pass
 - **Environment:** macOS, Python 3.14.5
 
+## Release tree (2.1.0)
+
+Checked 2026-12-29T16:04:22+07:00 on `5c85c373da1a045dce2387548f5154eb1064c3e6` plus the version bump in `.claude-plugin/plugin.json`. The only change outside `artifacts/` since the merge of PR #3 is that version line. Every step of `scripts/check-kit.sh` was run as a separate parallel command, exit 0: plugin validate, structure, 81 hook, 8 artifact reader, 29 lint and 2 structure-check tests, template and example lint, migrate, setup, `bash -n`. shellcheck was skipped (not installed).
+
+The sections below record the original verification of the change itself.
+
 ## Commands
 
 `scripts/check-kit.sh` once as a whole, and its steps as separate parallel commands.
@@ -40,6 +46,7 @@ skipped — no UI
 | Bulleted or numbered placeholders and multi-line comments are not a root cause | `test_root_cause_needs_real_text`: failed before the fix, passes after | pass |
 | Raw templates read as unfilled, the worked example as filled | `RawTemplates`, `WorkedExample` | pass |
 | Reviewer agents return the columns the gate parses | `ReviewerAgents` | pass |
+| The plugin reports version 2.1.0 and still validates | `plugin.json` read back; plugin validate exit 0 | pass |
 | Lint findings and content hashes are unchanged | comparison above | pass |
 
 ## Sensitive surface
@@ -48,7 +55,7 @@ none
 
 ## CI
 
-local-only pre-check
+PR #3 merge on `main` (`5c85c37`): green, https://github.com/HaManhTuan/wfendtoend/actions/runs/52486909469. The release branch is not pushed yet: local pre-check only.
 
 ## Integration verify
 
