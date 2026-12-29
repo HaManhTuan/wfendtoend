@@ -12,7 +12,7 @@ user-invocable: false
 
 1. Append **`run-log`** entry for verify.
 2. Detect project scripts (`package.json`, `composer.json`, `Makefile`, `pyproject.toml`, CI workflows, etc.).
-3. Run the smallest honest suite that proves the claim:
+3. Run the smallest honest suite that proves the claim. Send long output to a file, then read its summary and any failures; keep the real exit code (a pipe to `tail` hides it):
    - unit/integration tests (if present)
    - typecheck / lint (if present)
    - build (if relevant)

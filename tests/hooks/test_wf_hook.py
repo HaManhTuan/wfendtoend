@@ -150,6 +150,56 @@ class EditGate(unittest.TestCase):
         for tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
             self.assertFalse(denied(edit(self.r.root, self.src, tool=tool)), tool)
 
+    def test_status_in_body_is_not_approval(self):
+        self.r.current("x")
+        self.r.write("artifacts/research/x.md", RESEARCH_QA)
+        for extra in (
+            "\n## Notes\n\nLater we set **Status:** approved\n",
+            "\n## Notes\n\n- **Status:** approved\n",
+            "\n<!-- - **Status:** approved -->\n",
+        ):
+            with self.subTest(extra=extra):
+                self.r.write("artifacts/specs/x.md", SPEC_DRAFT + extra)
+                self.assertTrue(denied(edit(self.r.root, self.src)))
+                self.r.write("artifacts/specs/x.md", "# SPEC: x\n" + extra)
+                self.assertTrue(denied(edit(self.r.root, self.src)))
+
+    def test_untouched_research_template_is_not_answered(self):
+        self.r.current("x")
+        self.r.write("artifacts/research/x.md", (KIT / "templates" / "RESEARCH.md").read_text(encoding="utf-8"))
+        self.r.write("artifacts/specs/x.md", SPEC_APPROVED)
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("Q&A log", reason(p))
+
+    def test_answer_on_the_question_line_counts(self):
+        self.r.current("x")
+        self.r.write("artifacts/research/x.md", "## Q&A log\n\n- **Q1:** Which db? **A:** Postgres.\n")
+        self.r.write("artifacts/specs/x.md", SPEC_APPROVED)
+        self.assertIsNone(edit(self.r.root, self.src).json)
+
+    def test_confirmed_from_chat_counts(self):
+        self.r.current("x")
+        self.r.write("artifacts/specs/x.md", SPEC_APPROVED)
+        for body, allowed in (("- Invitations expire after 7 days.\n", True), ("", False), ("- `<fact>`\n", False),
+                              ("Facts to be added.\n", False), ("<!--\n- Expire after 7 days.\n-->\n", False)):
+            with self.subTest(body=body):
+                self.r.write("artifacts/research/x.md", f"# Research\n\n## Confirmed from chat\n\n{body}\n## Decisions\n\n- REST\n")
+                self.assertEqual(allowed, not denied(edit(self.r.root, self.src)))
+
+    def test_confirmed_from_chat_still_needs_an_approved_spec(self):
+        self.r.current("x")
+        self.r.write("artifacts/research/x.md", "## Confirmed from chat\n\n- Invitations expire after 7 days.\n")
+        self.r.write("artifacts/specs/x.md", SPEC_DRAFT)
+        self.assertTrue(denied(edit(self.r.root, self.src)))
+
+    def test_root_cause_needs_real_text(self):
+        self.r.current("x")
+        for body in ("- `<cause>`", "1. `<cause>`", "<!--\nfill after H1 is confirmed\n-->"):
+            with self.subTest(body=body):
+                self.r.write("artifacts/research/x-bug.md", f"# Bug\n\n## Root cause\n\n{body}\n\n## Fix\n")
+                self.assertTrue(denied(edit(self.r.root, self.src)))
+
     def test_placeholder_answer_does_not_count(self):
         self.r.current("x")
         self.r.write("artifacts/research/x.md", RESEARCH_PLACEHOLDER)
@@ -275,6 +325,18 @@ class V2Gate(unittest.TestCase):
         p = edit(self.r.root, self.src)
         self.assertFalse(denied(p), p.stdout)
 
+    def test_status_in_body_is_not_approval(self):
+        for kind in ("specs", "designs"):
+            with self.subTest(kind=kind):
+                original = self.text(kind)
+                self.replace(kind, "- **Status:** approved", "- **Status:** draft")
+                self.r.write(f"artifacts/{kind}/{EX}.md", self.text(kind).rstrip() + "\n- When agreed, set **Status:** approved.\n")
+                self.review()
+                p = edit(self.r.root, self.src)
+                self.assertTrue(denied(p))
+                self.assertIn("`**Status:** approved`", reason(p))
+                self.r.write(f"artifacts/{kind}/{EX}.md", original)
+
     def test_spec_lint_findings_deny(self):
         self.replace("specs", "Workspace owners cannot add", "`<who>` cannot add")
         self.review()
@@ -373,6 +435,57 @@ class V2Gate(unittest.TestCase):
         self.review("| R1 | blocker | RQ-TRACE | specs:10 | a \\| b | Q4 | fix | fixed |\n")
         self.assertFalse(denied(edit(self.r.root, self.src)))
 
+    BLOCKER = "| R7 | blocker | RQ-CONS | `specs/x.md:1` | hidden one | Q1 | fix it | open |\n"
+    TABLE = ("| ID | Severity | Rule | Location | Finding | Evidence | Suggested fix | Status |\n"
+             "|----|----------|------|----------|---------|----------|---------------|--------|\n")
+    REVIEW = f"artifacts/reviews/{EX}-spec-review.md"
+
+    def append_review(self, extra):
+        p = self.r.root / self.REVIEW
+        p.write_text(p.read_text(encoding="utf-8") + extra, encoding="utf-8")
+
+    def assert_blocked_by_r7(self):
+        p = edit(self.r.root, self.src)
+        self.assertTrue(denied(p))
+        self.assertIn("R7", reason(p))
+
+    def test_hidden_blocker_under_another_heading(self):
+        for heading in ("## Findings (round 2)", "## findings", "## Round 2", "### More"):
+            with self.subTest(heading=heading):
+                self.review()
+                self.append_review(f"\n{heading}\n\n{self.TABLE}{self.BLOCKER}")
+                self.assert_blocked_by_r7()
+
+    def test_hidden_blocker_in_a_second_table(self):
+        self.append_review(f"\nRound 2:\n\n{self.TABLE}{self.BLOCKER}")
+        self.assert_blocked_by_r7()
+
+    def test_hidden_blocker_after_a_blank_line(self):
+        self.append_review("\n" + self.BLOCKER)
+        self.assert_blocked_by_r7()
+
+    def test_hidden_blocker_without_severity_column(self):
+        self.append_review("\n## Extra\n\n| ID | Finding | Status |\n|---|---|---|\n| R7 | hidden one | open |\n")
+        self.assert_blocked_by_r7()
+
+    def test_review_without_findings_table_denies(self):
+        p = self.r.root / self.REVIEW
+        p.write_text(p.read_text(encoding="utf-8").split("## Findings")[0] + "## Findings\n\nNone.\n", encoding="utf-8")
+        q = edit(self.r.root, self.src)
+        self.assertTrue(denied(q))
+        self.assertIn("no findings table", reason(q))
+
+    def test_blocker_in_a_second_table_can_be_accepted(self):
+        self.append_review(f"\n## Round 2\n\n{self.TABLE}{self.BLOCKER.replace('open', 'accepted')}")
+        self.assert_blocked_by_r7()
+        self.user_accepts("accept finding: R7 known limit")
+        self.assertIsNone(edit(self.r.root, self.src).json)
+
+    def test_other_review_tables_are_not_findings(self):
+        self.append_review("\n## Accepted findings\n\n| ID | User text | Date |\n|---|---|---|\n| R2 | accept finding: R2 ok | 2026-12-01 |\n"
+                           "\n## Questions for the user\n\n| ID | Question | From finding | Answer (Q-id) |\n|---|---|---|---|\n| RQ1 | why? | R1 | Q9 |\n")
+        self.assertIsNone(edit(self.r.root, self.src).json)
+
     def test_fixed_blocker_allows(self):
         self.review("| R1 | blocker | RQ-TRACE | specs:10 | dropped Q4 | Q4 | add FR | fixed |\n")
         self.assertFalse(denied(edit(self.r.root, self.src)))
@@ -422,6 +535,7 @@ class V2Gate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as plug:
             shutil.copytree(KIT / "hooks", pathlib.Path(plug) / "hooks")
             (pathlib.Path(plug) / "scripts").mkdir()
+            shutil.copy(KIT / "scripts" / "wf_artifacts.py", pathlib.Path(plug) / "scripts")
             (pathlib.Path(plug) / "scripts" / "spec_lint.py").write_text("raise RuntimeError('boom')\n")
             payload = {"session_id": "s1", "cwd": str(self.r.root), "tool_name": "Edit", "tool_input": {"file_path": str(self.src)}}
             p = subprocess.run([sys.executable, str(pathlib.Path(plug) / "hooks" / "wf_hook.py"), "pre-tool"],

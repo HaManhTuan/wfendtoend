@@ -296,6 +296,64 @@ class Hash(unittest.TestCase):
         self.assertRegex(p.stdout, r"\| artifacts/specs/team-invites\.md \| [0-9a-f]{64} \|")
 
 
+class Scaffold(unittest.TestCase):
+    def test_sections_match_the_profile(self):
+        for kind, rows in spec_lint.SECTIONS.items():
+            for profile, code in spec_lint.PROFILES.items():
+                if (kind, profile) == ("design", "lite"):
+                    continue
+                with self.subTest(kind=kind, profile=profile):
+                    text, omitted = spec_lint.scaffold(kind, profile, "x")
+                    want = [n for n, profs, _ in rows if not profs or code in profs]
+                    self.assertEqual(want, re.findall(r"^## (.+)$", spec_lint.blank_comments(text), re.M))
+                    self.assertEqual([n for n, _, _ in rows if n not in want], omitted)
+                    self.assertNotIn("<slug>", text)
+                    self.assertNotIn("${CLAUDE_PLUGIN_ROOT}", text)
+
+    def test_spec_scaffold_lints_with_placeholders_only(self):
+        for profile in spec_lint.PROFILES:
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as d:
+                (pathlib.Path(d) / "specs").mkdir()
+                (pathlib.Path(d) / "specs" / "x.md").write_text(spec_lint.scaffold("spec", profile, "x")[0], encoding="utf-8")
+                rules = {f.rule for f in spec_lint.lint(d, "x", ("spec",))}
+                self.assertIn("placeholder", rules)
+                self.assertFalse(rules & {"header", "section-missing", "section-empty", "id-dup", "id-format", "ref"}, rules)
+
+    def test_lite_spec_is_under_half_the_template(self):
+        full = (KIT / "templates" / "SPEC.md").read_text(encoding="utf-8")
+        self.assertLess(len(spec_lint.scaffold("spec", "lite", "x")[0]), len(full) / 2)
+
+    def test_cli_takes_the_profile_from_the_spec(self):
+        p = cli(SLUG, "--scaffold", "design", "--artifacts", str(EXAMPLE))
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertIn("## Key flows", p.stdout)
+        self.assertNotIn("## ADR links", p.stdout)
+        self.assertIn("ADR links", p.stderr)  # omitted sections are named, so one can still be added
+
+    def test_cli_usage_errors(self):
+        for args in (("x", "--scaffold", "spec"), ("x", "--scaffold", "design", "--profile", "lite"),
+                     ("x", "--scaffold", "nope", "--profile", "lite"), ("x", "--scaffold", "spec", "--profile", "huge")):
+            with self.subTest(args=args), tempfile.TemporaryDirectory() as d:
+                p = cli(*args, "--artifacts", d)
+                self.assertEqual(2, p.returncode)
+                self.assertEqual("", p.stdout)
+
+
+class OutputCap(unittest.TestCase):
+    def test_findings_are_capped_unless_all(self):
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "specs").mkdir()
+            (pathlib.Path(d) / "specs" / "x.md").write_text(spec_lint.scaffold("spec", "full", "x")[0], encoding="utf-8")
+            total = len(spec_lint.lint(d, "x"))
+            self.assertGreater(total, spec_lint.SHOWN)
+            short, full = cli("x", "--artifacts", d), cli("x", "--all", "--artifacts", d)
+            self.assertEqual((1, 1), (short.returncode, full.returncode))
+            self.assertEqual(spec_lint.SHOWN, len(re.findall(r"^\S+:\d+ \[", short.stdout, re.M)))
+            self.assertEqual(total, len(re.findall(r"^\S+:\d+ \[", full.stdout, re.M)))
+            self.assertIn(f"{total - spec_lint.SHOWN} more", short.stdout)
+            self.assertIn(f"{total} finding(s)", short.stdout)
+
+
 class Templates(unittest.TestCase):
     def test_templates_match_section_table(self):
         self.assertEqual([], spec_lint.check_templates(KIT / "templates"))

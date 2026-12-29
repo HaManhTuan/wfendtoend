@@ -16,6 +16,9 @@ import subprocess
 import sys
 
 PLUGIN_ROOT = pathlib.Path(os.environ.get("CLAUDE_PLUGIN_ROOT") or pathlib.Path(__file__).resolve().parents[1])
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+import wf_artifacts  # noqa: E402
+
 CONTEXT_CAP = 10000
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 FREE_PREFIXES = ("artifacts/", "docs/adr/")
@@ -56,21 +59,6 @@ def read(path):
         return ""
 
 
-def section(text, heading):
-    """Body of `## heading` up to the next `## ` heading."""
-    m = re.search(r"^##[ \t]+" + re.escape(heading) + r"[ \t]*$", text, re.MULTILINE)
-    if not m:
-        return ""
-    rest = text[m.end():]
-    nxt = re.search(r"^## ", rest, re.MULTILINE)
-    return rest[: nxt.start()] if nxt else rest
-
-
-def is_placeholder(value):
-    v = value.strip().strip("`").strip()
-    return not v or v.startswith("<") or v.startswith("_(") or v.lower() in {"tbd", "todo", "n/a"}
-
-
 def norm(text):
     return re.sub(r"\s+", " ", text.strip().strip("`")).lower()
 
@@ -79,6 +67,7 @@ class State:
     def __init__(self, root):
         self.root = root
         self.art = root / "artifacts"
+        self.files = wf_artifacts.Artifacts(self.art)
 
     @property
     def active(self):
@@ -110,27 +99,9 @@ class State:
 
     # -- gate facts
 
-    def qa_answered(self, slug):
-        body = section(read(self.art / "research" / f"{slug}.md"), "Q&A log")
-        for m in re.finditer(r"\*\*A:\*\*[ \t]*(.*)", body):
-            answer = m.group(1)
-            if not answer.strip():
-                tail = body[m.end():].lstrip("\n").split("\n", 1)[0]
-                answer = "" if tail.startswith("#") else tail
-            if not is_placeholder(answer):
-                return True
-        return False
-
     def waiver_typed(self, slug):
-        body = section(read(self.art / "research" / f"{slug}.md"), "Waiver")
-        m = re.search(r"\*\*User text:\*\*[ \t]*(.+)", body)
-        if not m or is_placeholder(m.group(1)):
-            return False
-        claimed = norm(m.group(1))
-        return any(claimed == norm(t) for t in self.waivers("grill"))
-
-    def spec_approved(self, slug):
-        return bool(re.search(r"\*\*Status:\*\*\s*`?approved", read(self.art / "specs" / f"{slug}.md"), re.IGNORECASE))
+        claimed = norm(self.files.waiver_text(slug))
+        return bool(claimed) and any(claimed == norm(t) for t in self.waivers("grill"))
 
     def accepted(self, slug, finding, fingerprint):
         for line in read(self.art / ".wf" / "waivers.log").splitlines():
@@ -143,10 +114,6 @@ class State:
                 return True
         return False
 
-    def root_cause(self, slug):
-        body = section(read(self.art / "research" / f"{slug}-bug.md"), "Root cause")
-        return any(not is_placeholder(l) for l in body.splitlines() if l.strip())
-
 
 def load_lint():
     """scripts/spec_lint.py of this plugin, imported in-process (a crash propagates: the hook fails open)."""
@@ -158,44 +125,20 @@ def load_lint():
     return mod
 
 
-def table_rows(lint, body):
-    """Rows of the first table in `body` as dicts keyed by lower-case header (lint's parser: one definition)."""
-    found = lint.tables(list(enumerate(body.split("\n"), 1)))
-    if not found:
-        return []
-    head, rows = found[0]
-    return [{h: lint.clean(c) for h, c in zip(head, cells)} for _, cells in rows]
-
-
-def finding_fingerprint(row):
-    """Binds an acceptance to one finding: its rule and text. A reused R-id is a different finding."""
-    import hashlib
-
-    text = re.sub(r"\s+", " ", f"{row.get('rule', '')}|{row.get('finding', '')}").strip().casefold()
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def review_findings(lint, st, slug):
-    review = read(st.art / "reviews" / f"{slug}-spec-review.md")
-    return review, (table_rows(lint, section(review, "Findings")) if review else [])
-
-
-def v2_problems(st, slug, spec_text):
+def v2_problems(st, slug):
     """What still blocks code for a v2 SPEC (FR7, FR13). Empty list = gate open."""
-    lint = load_lint()
+    lint, files = load_lint(), st.files
     probs = []
-    profile = (lint.header_value(spec_text, "Profile") or "").lower()
+    profile = files.profile(slug)
     full = profile != "lite"  # unknown profile fails closed (lint reports the header)
-    design = st.art / "designs" / f"{slug}.md"
-    design_text = read(design)
-    if not st.spec_approved(slug):
+    if not files.approved("spec", slug):
         probs.append(f"- artifacts/specs/{slug}.md with `**Status:** approved` (after the user approves it)")
     if full:
-        if not design_text:
+        if not files.text("design", slug):
             probs.append(f"- artifacts/designs/{slug}.md — profile {profile} needs a DESIGN (load `wf:write-design`), lint-clean and approved")
-        elif not lint.is_v2(design_text):
+        elif not files.is_v2("design", slug):
             probs.append(f"- artifacts/designs/{slug}.md must use the DESIGN v2 template (`- **Template:** v2`) so it can be linted")
-        elif not re.search(r"\*\*Status:\*\*\s*`?approved", design_text, re.IGNORECASE):
+        elif not files.approved("design", slug):
             probs.append(f"- DESIGN artifacts/designs/{slug}.md with `**Status:** approved` (after the user approves it)")
     kinds = ("spec", "design") if full else ("spec",)
     findings = lint.lint(st.art, slug, kinds)
@@ -208,25 +151,22 @@ def v2_problems(st, slug, spec_text):
             + f'\n  see all: python3 "{PLUGIN_ROOT}/scripts/spec_lint.py" {slug}'
         )
     if full:
-        review = read(st.art / "reviews" / f"{slug}-spec-review.md")
-        if not review:
+        review = files.review(slug)
+        if review is None:
             probs.append(f"- an artifact review: artifacts/reviews/{slug}-spec-review.md is missing — load `wf:artifact-review` (the user can type /wf:review-spec)")
-        else:
-            hashes = {r.get("artifact", ""): r.get("content sha256", "") for r in table_rows(lint, section(review, "Reviewed artifacts"))}
-            for kind, path in (("SPEC", st.art / "specs" / f"{slug}.md"), ("DESIGN", design)):
-                if not path.exists():
-                    continue
-                key = path.relative_to(st.root).as_posix()
-                if hashes.get(key) != lint.content_hash(read(path)):
-                    probs.append(f"- the artifact review is stale or missing for {kind} {key} (it changed after review) — load `wf:artifact-review` for it (the user can type /wf:review-spec)")
-            for r in table_rows(lint, section(review, "Findings")):
-                rid, sev, status = r.get("id", ""), r.get("severity", "").strip("*_ ").lower(), r.get("status", "").strip("*_ ").lower()
-                if sev in ("major", "minor") or status == "fixed":  # any other severity counts as a blocker
-                    continue
-                if status == "accepted" and st.accepted(slug, rid, finding_fingerprint(r)):
-                    continue
-                why = "is marked accepted, but the user never typed" if status == "accepted" else "is open; fix it, or the user types"
-                probs.append(f"- blocker {rid} ({r.get('rule', '')}: {r.get('finding', '')[:80]}) {why} `accept finding: {rid} <reason>`")
+            return probs
+        for kind in ("spec", "design"):
+            path = files.path(kind, slug)
+            key = path.relative_to(st.root).as_posix()
+            if path.exists() and review.hashes.get(key) != wf_artifacts.content_hash(files.text(kind, slug)):
+                probs.append(f"- the artifact review is stale or missing for {kind.upper()} {key} (it changed after review) — load `wf:artifact-review` for it (the user can type /wf:review-spec)")
+        probs += [f"- a readable artifacts/reviews/{slug}-spec-review.md: {u}" for u in review.unread]
+        for f in review.findings:
+            claimed = f.status == "accepted"
+            if not f.blocks or (claimed and st.accepted(slug, f.id, f.fingerprint)):
+                continue
+            why = "is marked accepted, but the user never typed" if claimed else "is open; fix it, or the user types"
+            probs.append(f"- blocker {f.id} ({f.rule}: {f.text[:80]}) {why} `accept finding: {f.id} <reason>`")
     return probs
 
 
@@ -272,18 +212,17 @@ def pre_tool(payload, st):
             "(artifacts/.wf/current is empty). Start `/wf:feature` or `/wf:bug` so a slug is set, "
             "or `/wf:status <slug>` to resume one. For a trivial edit the user can type `skip gate: <reason>`."
         )
-    if st.root_cause(slug):
+    if st.files.root_cause_filled(slug):
         return
-    discovered = st.qa_answered(slug) or st.waiver_typed(slug)
-    spec_text = read(st.art / "specs" / f"{slug}.md")
+    discovered = st.files.grill_recorded(slug) or st.waiver_typed(slug)
     missing = []
     if not discovered:
         missing.append(
-            f"- an answered **Q&A log** in artifacts/research/{slug}.md, or a **Waiver** whose User text the user really typed (`skip grill: …`)"
+            f"- an answered **Q&A log** (or `## Confirmed from chat` facts) in artifacts/research/{slug}.md, or a **Waiver** whose User text the user really typed (`skip grill: …`)"
         )
-    if "**Template:**" in spec_text and load_lint().is_v2(spec_text):
-        missing += v2_problems(st, slug, spec_text)
-    elif not st.spec_approved(slug):
+    if st.files.is_v2("spec", slug):
+        missing += v2_problems(st, slug)
+    elif not st.files.approved("spec", slug):
         missing.append(f"- artifacts/specs/{slug}.md with `**Status:** approved` (after the user approves it)")
     if not missing:
         return
@@ -300,7 +239,7 @@ def prompt(payload, st):
     rows = []
     for m in WAIVER_RE.finditer(text):
         kind = m.group(1).lower()
-        if is_placeholder(m.group(2)):
+        if wf_artifacts.unanswered(m.group(2)):
             continue
         full = f"skip {kind}: {m.group(2).strip()}"
         row = {"time": _now(), "session_id": payload.get("session_id"), "kind": kind, "text": full}
@@ -309,15 +248,15 @@ def prompt(payload, st):
     slug = ""
     for m in ACCEPT_RE.finditer(text):
         why = m.group(2).strip()
-        if not why or is_placeholder(why) or "<" in why:
+        if not why or wf_artifacts.unanswered(why) or "<" in why:
             continue
         slug = slug or st.slug()
         rid = m.group(1).upper()
-        _, found = review_findings(load_lint(), st, slug) if slug else ("", [])
-        match = next((r for r in found if r.get("id", "").upper() == rid), None)
+        review = st.files.review(slug) if slug else None
+        match = review.find(rid) if review else None
         full = f"accept finding: {rid} {why}"
         row = {"time": _now(), "session_id": payload.get("session_id"), "kind": "accept", "finding": rid, "slug": slug,
-               "fingerprint": finding_fingerprint(match) if match else None, "text": full}
+               "fingerprint": match.fingerprint if match else None, "text": full}
         st.log_waiver(row)
         rows.append(row)
     if not rows:
@@ -351,8 +290,7 @@ def session_start(payload, st):
     slug = st.slug()
     if slug:
         status.append(f"Current task: `{slug}`")
-        log = section(read(st.art / "reviews" / f"{slug}-run-log.md"), "Status")
-        table = [l for l in log.splitlines() if l.startswith("|")]
+        table = [l for _, l in st.files.doc("run-log", slug).body("Status") if l.startswith("|")]
         if table:
             status += ["", f"Phase table from artifacts/reviews/{slug}-run-log.md:", "", *table]
         else:

@@ -21,7 +21,7 @@ Misalignment is the #1 failure mode. Interview until the design tree is resolved
 - Do **not** write production code.
 - When terms sprawl, invoke `domain-modeling`.
 - If the uncertainty is design-shaped, offer `/wf:prototype` before locking SPEC.
-- If chat already resolved everything, prefer `to-spec` (still require a Q&A or “Confirmed from chat” section with bullet facts).
+- If chat already resolved everything, prefer `to-spec` (it still records a **Q&A log** or `## Confirmed from chat` facts in the research file).
 
 ## Waiver (only path to skip grilling)
 
@@ -69,7 +69,7 @@ Pick one and record why in the research file:
 ## Outputs (required)
 
 1. `artifacts/research/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/RESEARCH.md` (mode `discover`) — must include **Q&A log** _or_ **Waiver**
-2. `artifacts/specs/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/SPEC.md` (v2) with the chosen **Profile**. Fill the sections the markers require for that profile; keep ids (`UC1`, `FR1`, `AC-FR1.1`, `BR1`, `NFR1`, `SCR1`, `EC1`). Every FR's **Source** is a Q-id. Depth to aim for: `${CLAUDE_PLUGIN_ROOT}/templates/examples/specs/team-invites.md`.
+2. `artifacts/specs/<slug>.md` (v2): print the skeleton with `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --scaffold spec --profile <profile>` instead of reading `${CLAUDE_PLUGIN_ROOT}/templates/SPEC.md`; it holds only the sections that **Profile** needs. Fill them; keep ids (`UC1`, `FR1`, `AC-FR1.1`, `BR1`, `NFR1`, `SCR1`, `EC1`). Every FR's **Source** is a Q-id. Unsure how deep a section goes? Read only that section of `${CLAUDE_PLUGIN_ROOT}/templates/examples/specs/team-invites.md` (Grep `^## ` for its lines), not the whole file.
 3. Run-log entries for discover start + SPEC ready
 
 ## Before asking approval

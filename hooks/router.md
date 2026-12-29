@@ -34,7 +34,7 @@ Phase skills (`discover`, `lock-scope`, `write-design`, `write-plan`, `to-ticket
 ## Iron laws
 
 1. No production code before discover + an approved SPEC, unless the user typed `skip grill: …` (then a Waiver section is still written) or `skip gate: …`.
-2. No silent assumptions: research has a **Q&A log** or a **Waiver**.
+2. No silent assumptions: research has a **Q&A log**, **Confirmed from chat** facts (`to-spec`) or a **Waiver**.
 3. No "done / fixed / passing" without `verify` evidence: commands run, exit codes, acceptance table.
 4. Ship is git. Release is the audience. A commit is not a release.
 5. One vertical slice at a time; tidy only when green.
@@ -50,7 +50,7 @@ Phase skills (`discover`, `lock-scope`, `write-design`, `write-plan`, `to-ticket
 
 ## Gates enforced by hooks
 
-- **Edit gate (PreToolUse on Edit, Write, MultiEdit, NotebookEdit):** a file inside the repo but outside `artifacts/`, `docs/adr/`, `GLOSSARY.md` may be edited only when one holds: (a) the current slug has `artifacts/research/<slug>.md` with an answered Q&A (or a Waiver the user really typed) **and** `artifacts/specs/<slug>.md` with `**Status:** approved` — for a v2 SPEC also lint-clean, and for standard/full an approved lint-clean `artifacts/designs/<slug>.md` plus an artifact review `artifacts/reviews/<slug>-spec-review.md` (load `wf:artifact-review`) whose hashes match and whose blockers are fixed or accepted; (b) `artifacts/research/<slug>-bug.md` has a filled `## Root cause`; (c) the user typed `skip gate: <reason>` in this session.
+- **Edit gate (Edit, Write, MultiEdit, NotebookEdit):** a repo file outside `artifacts/`, `docs/adr/`, `GLOSSARY.md` needs one of: (a) answered research Q&A (or `Confirmed from chat` facts, or a user-typed Waiver) **and** an approved SPEC — v2 also lint-clean; standard/full also an approved DESIGN and a current artifact review with no open blocker; (b) a filled `## Root cause` in `artifacts/research/<slug>-bug.md`; (c) `skip gate: <reason>` typed by the user in this session. A denial lists what is missing.
 - **Waivers:** only text the user types (`skip grill: …`, `skip gate: …`, `accept finding: R<n> …`) counts; the hook records it in `artifacts/.wf/waivers.log`. Nothing under `artifacts/.wf/` except `current` may be written with edit tools.
 - **Done gate (Stop):** a final message that claims done/fixed/passing while code changes outside `artifacts/` are newer than `artifacts/reviews/<slug>-verify.md` is sent back once to run `verify`.
 - Shell writes through Bash are not gated. Do not use them to get around a gate.

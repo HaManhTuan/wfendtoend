@@ -7,7 +7,7 @@ description: >-
 
 # To tickets
 
-Read `artifacts/plans/<slug>.md`, the SPEC and the DESIGN. Write `artifacts/tickets/<slug>.md` from `${CLAUDE_PLUGIN_ROOT}/templates/TICKETS.md` (v2). Depth to aim for: `${CLAUDE_PLUGIN_ROOT}/templates/examples/tickets/team-invites.md`.
+Read `artifacts/plans/<slug>.md`, the SPEC and the DESIGN. Write `artifacts/tickets/<slug>.md` (v2) from the skeleton `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug> --scaffold tickets` prints (it takes the profile from the SPEC). Unsure how deep a section goes? Read only that section of `${CLAUDE_PLUGIN_ROOT}/templates/examples/tickets/team-invites.md` (Grep `^## ` for its lines), not the whole file.
 
 ## Ticket shape
 

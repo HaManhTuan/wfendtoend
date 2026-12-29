@@ -47,6 +47,7 @@ else
   bad "lint tests"; cat /tmp/wf-lint-tests.$$ >&2
 fi
 rm -f /tmp/wf-lint-tests.$$
+if out="$(python3 -m unittest discover -s tests/artifacts 2>&1)"; then ok "artifact reader tests ($(grep -Eo 'Ran [0-9]+ tests' <<<"$out"))"; else bad "artifact reader tests"; echo "$out" >&2; fi
 if out="$(python3 scripts/spec_lint.py --check-templates templates 2>&1)"; then ok "templates match the lint section table"; else bad "template headings drift from scripts/spec_lint.py SECTIONS"; echo "$out" >&2; fi
 if out="$(python3 scripts/spec_lint.py team-invites --artifacts templates/examples 2>&1)"; then ok "worked example lint-clean"; else bad "templates/examples fails lint"; echo "$out" >&2; fi
 if out="$(bash tests/migrate/test_migrate.sh 2>&1)"; then ok "migrate test"; else bad "migrate test"; echo "$out" >&2; fi

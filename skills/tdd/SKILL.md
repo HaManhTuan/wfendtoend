@@ -27,7 +27,7 @@ Do **not** invent a fake Jest suite for a one-page static site. Do **not** skip 
 
 1. Pick one vertical slice from the plan/ticket.
 2. Write the smallest failing check.
-3. Run it — confirm **failure for the right reason**.
+3. Run that check alone, not the full suite — confirm **failure for the right reason**.
 
 ### GREEN
 

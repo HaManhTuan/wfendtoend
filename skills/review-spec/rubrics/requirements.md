@@ -6,7 +6,7 @@
 
 **Skill to apply:** `domain-modeling` — check terms against `GLOSSARY.md`; one word per concept.
 
-**Inputs:** `artifacts/research/<slug>.md` (Q&A log is the source of truth for what the user said), `artifacts/specs/<slug>.md`, `GLOSSARY.md`. Not the author's chat.
+**Inputs:** `artifacts/research/<slug>.md` (the Q&A log, or `Confirmed from chat`, is the source of truth for what the user said), `artifacts/specs/<slug>.md`, `GLOSSARY.md`. Not the author's chat.
 
 ## Rules
 

@@ -5,7 +5,7 @@
 - **Mode:** discover | cited | evidence
 - **Question:** `<one sentence this file answers>`
 
-Discover mode requires **Q&A log** or **Waiver**. Cited mode requires **Findings** with a source on every non-obvious claim. Evidence mode requires **Authorization** and a pointer on every claim. Delete sections that the mode does not use, and say which mode you kept.
+Discover mode requires **Q&A log**, **Confirmed from chat** or **Waiver**. Cited mode requires **Findings** with a source on every non-obvious claim. Evidence mode requires **Authorization** and a pointer on every claim. Delete sections that the mode does not use, and say which mode you kept.
 
 ## Sources
 
@@ -33,7 +33,7 @@ Discover mode requires **Q&A log** or **Waiver**. Cited mode requires **Findings
 
 ## Q&A log
 
-Required for discover mode unless Waiver is filled. Questions come from `grilling` (AskUserQuestion, up to 4 independent per turn). Keep every answer on an `**A:**` line — the edit gate reads them.
+Required for discover mode unless Confirmed from chat or Waiver is filled. Questions come from `grilling` (AskUserQuestion, up to 4 independent per turn). Keep every answer on an `**A:**` line — the edit gate reads them.
 
 ### Q1. `<question>`
 
@@ -42,6 +42,12 @@ Required for discover mode unless Waiver is filled. Questions come from `grillin
 ### Q2. `<question>`
 
 **A:** `<answer>`
+
+## Confirmed from chat
+
+Only for `to-spec`, when the user already settled the design in chat. One bullet per fact the user stated, not one the agent inferred. Delete this section otherwise.
+
+- `<fact the user stated>`
 
 ## Waiver
 

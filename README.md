@@ -117,7 +117,7 @@ Hook chỉ chạy trong repo có thư mục `artifacts/` (do `/wf:setup` tạo).
 | Hook | Khi nào | Làm gì |
 |------|---------|--------|
 | **SessionStart** | mở phiên, resume, `/clear`, sau compact | Nạp router (slash, pipeline, luật) + bảng phase của task hiện tại |
-| **Edit gate** (PreToolUse: Edit/Write/MultiEdit/NotebookEdit) | agent sửa file ngoài `artifacts/`, `docs/adr/`, `GLOSSARY.md` | Chỉ cho qua khi: Q&A đã trả lời (hoặc waiver bạn gõ) **và** SPEC `**Status:** approved` (SPEC v2: lint sạch; standard/full: thêm DESIGN đã duyệt + lint sạch, và spec review còn khớp hash, không blocker mở); hoặc bug note có `## Root cause`; hoặc bạn gõ `skip gate: …` trong phiên này |
+| **Edit gate** (PreToolUse: Edit/Write/MultiEdit/NotebookEdit) | agent sửa file ngoài `artifacts/`, `docs/adr/`, `GLOSSARY.md` | Chỉ cho qua khi: Q&A đã trả lời (hoặc mục `Confirmed from chat`, hoặc waiver bạn gõ) **và** SPEC `**Status:** approved` (SPEC v2: lint sạch; standard/full: thêm DESIGN đã duyệt + lint sạch, và spec review còn khớp hash, không blocker mở); hoặc bug note có `## Root cause`; hoặc bạn gõ `skip gate: …` trong phiên này |
 | **Waiver** (UserPromptSubmit) | bạn gõ `skip grill: …` / `skip gate: …` / `accept finding: R<n> …` | Ghi vào `artifacts/.wf/waivers.log`. Agent không được sửa file này |
 | **Done gate** (Stop) | agent nói "xong / done / fixed…" mà code mới hơn file verify | Bắt agent quay lại `verify` (một lần, không lặp) |
 
@@ -162,7 +162,7 @@ Template theo chuẩn: SPEC theo ISO/IEC/IEEE 29148, DESIGN là design doc / arc
 
 SPEC v2 có: use case (luồng chính, luồng phụ, luồng lỗi), FR có priority (MoSCoW), nguồn (Q-id) và use case, acceptance criteria Given/When/Then (Must cần ≥ 2 AC, có 1 AC âm), business rule, ma trận phân quyền, data dictionary + ERD, state model, màn hình kèm trạng thái, NFR đo được, edge case. Heading và id bằng tiếng Anh (lint đọc); nội dung viết bằng ngôn ngữ của bạn.
 
-**Lint** — `scripts/spec_lint.py` trong plugin; agent tự chạy trước mỗi lần hỏi duyệt (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug>`), gate cũng gọi nó. Lint kiểm tra cấu trúc và truy vết: mục bắt buộc đã điền, không còn `<placeholder>`, id không trùng và tham chiếu đúng, FR nào cũng có AC, DESIGN có test cho mọi FR, PLAN truy vết đủ FR/NFR/BR → step → ticket → test, ticket nào cũng có test case. Lint không đánh giá nội dung có hợp lý không; phần đó do reviewer làm.
+**Lint** — `scripts/spec_lint.py` trong plugin; agent tự chạy trước mỗi lần hỏi duyệt (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/spec_lint.py" <slug>`), gate cũng gọi nó. Lint kiểm tra cấu trúc và truy vết: mục bắt buộc đã điền, không còn `<placeholder>`, id không trùng và tham chiếu đúng, FR nào cũng có AC, DESIGN có test cho mọi FR, PLAN truy vết đủ FR/NFR/BR → step → ticket → test, ticket nào cũng có test case. Lint in tối đa 30 lỗi mỗi lần (`--all` để xem hết). `spec_lint.py <slug> --scaffold <spec|design|plan|tickets> [--profile <p>]` in khung template chỉ gồm các mục profile đó cần, nên agent không phải đọc cả template. Lint không đánh giá nội dung có hợp lý không; phần đó do reviewer làm.
 
 **Reviewer độc lập** (standard/full, chạy song song trước mỗi lần hỏi duyệt, hoặc khi gõ `/wf:review-spec`):
 
@@ -191,7 +191,7 @@ Template SPEC/PLAN/… nằm trong plugin, không copy vào repo app.
 ## Nguyên tắc cứng
 
 1. Không code trước discover + SPEC được duyệt, lint sạch (và DESIGN + review với standard/full) — hook chặn.
-2. Không giả định ngầm: research có **Q&A log** hoặc **Waiver**.
+2. Không giả định ngầm: research có **Q&A log**, mục **Confirmed from chat** (khi dùng `to-spec`) hoặc **Waiver**.
 3. Không nói "xong" khi chưa có verify (exit code + bảng acceptance).
 4. Ship là git. Release là người dùng.
 5. Một slice dọc một lần; tidy chỉ khi xanh.
@@ -227,7 +227,7 @@ bash scripts/check-kit.sh      # validate plugin, frontmatter, chuỗi gọi ski
 | `agents/` | `standards-reviewer`, `spec-reviewer` cho `dual-review`; `requirements-reviewer`, `design-reviewer`, `plan-reviewer` cho `artifact-review` |
 | `hooks/` | `hooks.json`, `wf_hook.py`, `router.md` (≤ 6000 ký tự) |
 | `templates/` | SPEC, DESIGN, PLAN, TICKETS, ADR, SPEC-REVIEW (v2), VERIFY, BUG, …; `examples/` là ví dụ mẫu |
-| `scripts/` | `spec_lint.py`, `check-kit.sh`, `setup-project.sh`, `migrate-from-cursor.sh`, `gen-legacy-hashes.sh`, `new-worktree.sh` |
+| `scripts/` | `wf_artifacts.py` (đọc artifact, dùng chung cho hook và lint), `spec_lint.py`, `check-kit.sh`, `setup-project.sh`, `migrate-from-cursor.sh`, `gen-legacy-hashes.sh`, `new-worktree.sh` |
 | `tests/` | test hook, test lint (Python unittest), test setup, test migrate |
 
 Quy tắc phân loại skill (check-kit kiểm tra):

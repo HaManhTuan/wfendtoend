@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """spec_lint — structure and traceability lint for wf v2 artifacts.
 
-  spec_lint.py <slug> [--only spec,design,plan,tickets] [--artifacts DIR]
+  spec_lint.py <slug> [--only spec,design,plan,tickets] [--all] [--artifacts DIR]
+  spec_lint.py <slug> --scaffold KIND [--profile P]  # print the template sections that profile needs
   spec_lint.py <slug> --hash [--artifacts DIR]       # content hashes for the spec review file
   spec_lint.py --check-templates DIR                 # template headings == SECTIONS table
 
@@ -13,14 +14,20 @@ every FR has acceptance criteria, design/plan/tickets cover every FR). It does n
 whether a requirement is wise — that is the reviewer agents' and the approver's job.
 """
 
-import hashlib
 import pathlib
 import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import wf_artifacts  # noqa: E402
+from wf_artifacts import (  # noqa: E402
+    DIRS, PLACEHOLDER_RE, blank_comments, clean, content_hash, empty_value, header_value, heading_name, is_v2, norm_heading, tables,
+)
+
 KINDS = ("spec", "design", "plan", "tickets")
-DIRS = {"spec": "specs", "design": "designs", "plan": "plans", "tickets": "tickets"}
+TEMPLATE_DIR = pathlib.Path(__file__).resolve().parents[1] / "templates"
+SHOWN = 30  # findings printed without --all: an early draft has hundreds
 TEMPLATE_FILES = {"spec": "SPEC.md", "design": "DESIGN.md", "plan": "PLAN.md", "tickets": "TICKETS.md"}
 PROFILES = {"lite": "L", "standard": "S", "full": "F"}
 
@@ -130,7 +137,6 @@ RULES = {
 
 ID_RE = re.compile(r"\b(?:AC-FR\d+\.\d+|UC\d+|FR\d+|BR\d+|NFR\d+|SCR\d+|EC\d+)\b")
 HTML_TAGS = {"br", "b", "i", "u", "em", "strong", "sub", "sup", "kbd", "code", "details", "summary", "small"}
-PLACEHOLDER_RE = re.compile(r"<(/?)([A-Za-z][^<>\n]{0,120})>|\b(TBD|TODO|FIXME)\b")
 NA_RE = re.compile(r"^\s*n/?a\b(.*)$", re.IGNORECASE | re.DOTALL)
 NA_REASON_RE = re.compile(r"^\s*[—–:\-]\s*\S.{3,}", re.DOTALL)
 STRIDE = ["spoofing", "tampering", "repudiation", "information disclosure", "denial of service", "elevation of privilege"]
@@ -150,57 +156,11 @@ class Finding:
 # ---------------------------------------------------------------- parsing
 
 
-def blank_comments(text):
-    """Replace HTML comments with blank lines so line numbers survive."""
-    return re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-
-
-def header_value(text, key):
-    m = re.search(r"^- \*\*" + re.escape(key) + r":\*\*[ \t]*(.*)$", text, re.MULTILINE)
-    return m.group(1).strip().strip("`").strip() if m else None
-
-
-def is_v2(text):
-    return (header_value(text, "Template") or "").lower() == "v2"
-
-
-def heading_name(raw):
-    return re.sub(r"\s*\[[^\]]*\]\s*$", "", raw).strip()
-
-
-def norm_heading(name):
-    return re.sub(r"\s+", " ", heading_name(name)).casefold()
-
-
-class Doc:
+class Doc(wf_artifacts.Doc):
     def __init__(self, path, text, display):
+        super().__init__(text)
         self.path = path
         self.display = display
-        self.raw = text
-        self.text = blank_comments(text)
-        self.lines = self.text.split("\n")
-        self.sections = {}  # norm name -> (start_line_no (1-based heading), body lines [(no, line)])
-        current = None
-        for no, line in enumerate(self.lines, 1):
-            m = re.match(r"^##[ \t]+(.+?)\s*$", line)
-            if m and not line.startswith("###"):
-                current = norm_heading(m.group(1))
-                self.sections.setdefault(current, (no, []))
-                continue
-            if current is not None:
-                self.sections[current][1].append((no, line))
-
-    def has(self, name):
-        return norm_heading(name) in self.sections
-
-    def line_of(self, name):
-        return self.sections.get(norm_heading(name), (1, []))[0]
-
-    def body(self, name):
-        return self.sections.get(norm_heading(name), (1, []))[1]
-
-    def body_text(self, name):
-        return "\n".join(l for _, l in self.body(name))
 
     def finding(self, line, rule, msg):
         return Finding(self.display, line, rule, msg)
@@ -223,34 +183,6 @@ def meaningful(numbered):
     return out
 
 
-def tables(numbered):
-    """Markdown tables in a section: [(headers_lower, [(line_no, cells)])]."""
-    result, i = [], 0
-    lines = [(no, l) for no, l in numbered]
-    while i < len(lines):
-        no, l = lines[i]
-        if l.strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:|-]+\|[\s:|-]*$", lines[i + 1][1]):
-            headers = [c.strip().casefold() for c in split_row(l)]
-            rows, j = [], i + 2
-            while j < len(lines) and lines[j][1].strip().startswith("|"):
-                rows.append((lines[j][0], [c.strip() for c in split_row(lines[j][1])]))
-                j += 1
-            result.append((headers, rows))
-            i = j
-        else:
-            i += 1
-    return result
-
-
-def split_row(line):
-    s = line.strip()
-    if s.startswith("|"):
-        s = s[1:]
-    if s.endswith("|"):
-        s = s[:-1]
-    return re.split(r"(?<!\\)\|", s)
-
-
 def col(headers, *names):
     for n in names:
         for i, h in enumerate(headers):
@@ -263,15 +195,6 @@ def cell(cells, idx):
     if idx is None or idx >= len(cells):
         return ""
     return cells[idx].strip()
-
-
-def clean(value):
-    return value.strip().strip("`*").strip()
-
-
-def empty_value(value):
-    v = clean(value)
-    return not v or v in {"—", "-", "–"} or bool(PLACEHOLDER_RE.fullmatch(v))
 
 
 def placeholders(numbered):
@@ -744,15 +667,6 @@ def lint(art_dir, slug, kinds=KINDS):
     return sorted(findings, key=lambda f: (min((v for d, v in order.items() if f"/{d}/" in f"/{f.path}"), default=9), f.line))
 
 
-def content_hash(text):
-    """sha256 of an artifact without its Status line and Approval body, so approving does not invalidate a review."""
-    text = text.replace("\r\n", "\n")
-    text = re.sub(r"^- \*\*Status:\*\*.*\n?", "", text, count=1, flags=re.MULTILINE)
-    text = re.sub(r"(^##[ \t]+Approval\b[^\n]*\n).*?(?=^## |\Z)", r"\1", text, flags=re.MULTILINE | re.DOTALL)
-    text = "\n".join(l.rstrip() for l in text.strip().split("\n"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def check_templates(tdir):
     out = []
     for kind, fname in TEMPLATE_FILES.items():
@@ -783,6 +697,46 @@ def check_templates(tdir):
     return out
 
 
+def scaffold(kind, profile, slug):
+    """(template text with only the sections `profile` uses, names of the omitted sections)."""
+    code = PROFILES[profile]
+    head, *parts = re.split(r"^(?=## )", (TEMPLATE_DIR / TEMPLATE_FILES[kind]).read_text(encoding="utf-8"), flags=re.MULTILINE)
+    used = {norm_heading(n) for n, profs, _ in SECTIONS[kind] if not profs or code in profs}
+    kept, omitted = [], []
+    for part in parts:
+        first, _, body = part.partition("\n")
+        name = heading_name(first[3:])
+        if norm_heading(name) in used:
+            kept.append(f"## {name}\n{body}")
+        else:
+            omitted.append(name)
+    head = re.sub(r"^Profile — .*?\n\n", "", head, flags=re.MULTILINE | re.DOTALL)  # already chosen
+    head = re.sub(r"^Markers[^`]*?may stay empty\.\s?", "", head, flags=re.MULTILINE)  # markers are stripped above
+    head = re.sub(r"^Worked example: .*\n", "", head, flags=re.MULTILINE)
+    head = head.replace("lite | standard | full", profile).replace("draft | approved", "draft")
+    text = head + "".join(kept)
+    if kind == "spec" and "Use cases" in omitted:
+        text = re.sub(r"\| UC1 \|$", "| — |", text, flags=re.MULTILINE)
+    return text.replace("<slug>", slug).replace("${CLAUDE_PLUGIN_ROOT}", str(TEMPLATE_DIR.parent)), omitted
+
+
+def run_scaffold(art, kind, profile, slug):
+    if profile is None:
+        spec = load(art, "spec", slug)
+        profile = (header_value(spec.text, "Profile") or "").lower() if spec else None
+    if kind not in KINDS or profile not in PROFILES:
+        print(f"--scaffold takes {', '.join(KINDS)}; --profile takes {', '.join(PROFILES)} (default: the SPEC's Profile)", file=sys.stderr)
+        return 2
+    if (kind, profile) == ("design", "lite"):
+        print("profile lite has no DESIGN", file=sys.stderr)
+        return 2
+    text, omitted = scaffold(kind, profile, slug)
+    print(text, end="")
+    if omitted:
+        print(f"omitted for {profile} (add one if it applies): {', '.join(omitted)}", file=sys.stderr)
+    return 0
+
+
 def git_root():
     p = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     return pathlib.Path(p.stdout.strip()) if p.returncode == 0 else pathlib.Path.cwd()
@@ -802,6 +756,7 @@ def main(argv):
             print(e)
         return 1 if errs else 0
     slug, kinds, art, want_hash = args[0], KINDS, None, False
+    show_all, scaffold_kind, profile = False, None, None
     i = 1
     while i < len(args):
         a = args[i]
@@ -813,12 +768,20 @@ def main(argv):
             i += 2
         elif a == "--artifacts" and i + 1 < len(args):
             art, i = pathlib.Path(args[i + 1]), i + 2
+        elif a == "--scaffold" and i + 1 < len(args):
+            scaffold_kind, i = args[i + 1], i + 2
+        elif a == "--profile" and i + 1 < len(args):
+            profile, i = args[i + 1].lower(), i + 2
+        elif a == "--all":
+            show_all, i = True, i + 1
         elif a == "--hash":
             want_hash, i = True, i + 1
         else:
             print(f"unknown argument {a}", file=sys.stderr)
             return 2
     art = art or git_root() / "artifacts"
+    if scaffold_kind:
+        return run_scaffold(art, scaffold_kind, profile, slug)
     if want_hash:
         print("| Artifact | Content sha256 |\n|----------|----------------|")
         for k in kinds:
@@ -831,8 +794,10 @@ def main(argv):
         print(f"spec-lint: no v2 artifacts for `{slug}` under {art} (v1 files are not linted)")
         return 0
     findings = lint(art, slug, kinds)
-    for f in findings:
+    for f in findings if show_all else findings[:SHOWN]:
         print(f)
+    if len(findings) > SHOWN and not show_all:
+        print(f"… {len(findings) - SHOWN} more: fix these first, or add --all")
     rules = sorted({f.rule for f in findings})
     if findings:
         print(f"spec-lint: {len(findings)} finding(s) in {', '.join(present)} — rules: {', '.join(rules)}")
