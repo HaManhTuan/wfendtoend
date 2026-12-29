@@ -3,13 +3,14 @@
 - **Slug:** `artifact-reader` (also covers `edit-gate-status`, `hidden-blocker`, `chat-confirmed`, `context-cost`)
 - **Verify:** `artifacts/reviews/artifact-reader-verify.md` and the `-verify.md` file of each slug above
 - **Verify SHA:** `4aab224` (the verified working tree as committed), merged as `5c85c37`; CI `check-kit` green on both
-- **Status:** ready
+- **Status:** released
 - **Audience:** Claude Code users who install `wf@wfendtoend` from GitHub `HaManhTuan/wfendtoend`
-- **Version or tag:** `v2.1.0` (`.claude-plugin/plugin.json` version 2.1.0), to be tagged on `main` after the merge
+- **Version or tag:** `v2.1.0` (`.claude-plugin/plugin.json` version 2.1.0), tagged on `main` at merge commit `6404e27`
 
-Users can update once `main` carries version 2.1.0. Until then this release is **ready**, not released.
+`main` carries version 2.1.0 since 2026-12-29T16:09:26+07:00, so users can update.
 
 - **PR with the changes:** https://github.com/HaManhTuan/wfendtoend/pull/3
+- **Release PR:** https://github.com/HaManhTuan/wfendtoend/pull/4 — merged as `6404e27`; CI on `main` green: https://github.com/HaManhTuan/wfendtoend/actions/runs/52488196868
 
 ## Changelog
 
@@ -56,8 +57,8 @@ none
 
 | Command | Exit | When | Where |
 |---------|------|------|-------|
-| merge `chore/release-2.1.0` into `main` | not run | — | GitHub |
-| tag the merge commit `v2.1.0` and push the tag | not run | — | GitHub |
+| merge PR #4 into `main` (by the owner) | merged | 2026-12-29T16:09 | GitHub |
+| annotated tag `v2.1.0` on `6404e27`, pushed (by the owner) | present on the remote | 2026-12-29 | GitHub |
 
 ## How we will know it worked
 
@@ -69,11 +70,10 @@ none. Hooks run locally and fail open on an internal error.
 
 ## Human steps
 
-- Commit, push, open the PR, merge it, then tag the merge commit.
 - Update the plugin on each machine: `/plugin` → Installed → Update now, then `/reload-plugins`.
 
 ## Owner sign-off
 
-- **Name:** pending
-- **When:** pending
-- **Statement:** pending
+- **Name:** tuanhm
+- **When:** 2026-12-29T16:11:06+07:00
+- **Statement:** "tôi xác nhận phát hành 2.1.0"
